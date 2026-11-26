@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using UnityEngine.UI;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+
+namespace RiftDefense.AR
+{
+    public enum ARSetupStage { Scanning, Placement, Confirmed }
+
+    /// <summary>Room scan, bounded preview placement and confirmation. Anchors remain session-local.</summary>
+    [DisallowMultipleComponent]
+    public sealed class ARPlacementController : MonoBehaviour
+    {
+        [SerializeField] ARPlaneManager planeManager;
+        [SerializeField] ARRaycastManager raycastManager;
+        [SerializeField] ARAnchorManager anchorManager;
+        [SerializeField] ARCameraManager cameraManager;
+        [SerializeField] Camera arCamera;
+        [SerializeField] GameObject testObjectPrefab;
+        [SerializeField] TMP_Text statusText;
+        [SerializeField] TMP_Text stageText;
+        [SerializeField] TMP_Text planeCountText;
+        [SerializeField] Button finishScanningButton;
+        [SerializeField] Button confirmPlacementButton;
+        [SerializeField, Min(0.01f)] float placementHalfExtent = 0.1f;
+        [SerializeField, Min(0f)] float boundaryMargin = 0.02f;
+
+        readonly List<ARRaycastHit> hits = new();
+        readonly List<RaycastResult> uiHits = new();
+        ARAnchor placedAnchor;
+        GameObject placedObject;
+        bool placing;
+        bool ownsEnhancedTouch;
+        int lifetime;
+        int fingerId = -1;
+        Vector2 pressPosition;
+        float pressTime;
+        bool tapCandidate;
+        bool pendingTap;
+        Vector2 pendingPosition;
+        string temporaryMessage;
+        float messageUntil;
+        float nextPlaneCountRefresh;
+
+        public ARSetupStage Stage { get; private set; } = ARSetupStage.Scanning;
+        public int HorizontalPlaneCount { get; private set; }
+        public int VerticalPlaneCount { get; private set; }
+        public int SuitableHorizontalPlaneCount { get; private set; }
+        public bool CanFinishScanning => Stage == ARSetupStage.Scanning &&
+            ARSession.state == ARSessionState.SessionTracking && SuitableHorizontalPlaneCount > 0;
+        public bool CanConfirmPlacement => Stage == ARSetupStage.Placement && !placing &&
+            ARSession.state == ARSessionState.SessionTracking && placedAnchor != null &&
+            placedAnchor.trackingState == TrackingState.Tracking && HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
+
+        public ARAnchor PlacedAnchor => placedAnchor;
+        public GameObject PlacedObject => placedObject;
+        public bool IsPlacing => placing;
+
+        void Awake()
+        {
+            Stage = ARSetupStage.Scanning;
+            ARPlanePresentation.VisualizationEnabled = true;
+        }
+
+        void OnEnable()
+        {
+            lifetime++;
+            if (planeManager == null || raycastManager == null || anchorManager == null ||
+                cameraManager == null || arCamera == null || testObjectPrefab == null || statusText == null ||
+                stageText == null || planeCountText == null || finishScanningButton == null || confirmPlacementButton == null)
+            {
+                Debug.LogError("Rift Defense: AR placement references are incomplete.", this);
+                enabled = false;
+                return;
+            }
+            EnhancedTouchSupport.Enable();
+            ownsEnhancedTouch = true;
+            Touch.onFingerDown += OnFingerDown;
+            Touch.onFingerMove += OnFingerMove;
+            Touch.onFingerUp += OnFingerUp;
+            finishScanningButton.onClick.AddListener(CompleteScanning);
+            confirmPlacementButton.onClick.AddListener(ConfirmPlacement);
+            RefreshPlaneCounts();
+        }
+
+        void OnDisable()
+        {
+            lifetime++;
+            tapCandidate = false;
+            pendingTap = false;
+            fingerId = -1;
+            placing = false;
+            Touch.onFingerDown -= OnFingerDown;
+            Touch.onFingerMove -= OnFingerMove;
+            Touch.onFingerUp -= OnFingerUp;
+            if (finishScanningButton != null) finishScanningButton.onClick.RemoveListener(CompleteScanning);
+            if (confirmPlacementButton != null) confirmPlacementButton.onClick.RemoveListener(ConfirmPlacement);
+            if (placedObject != null) placedObject.SetActive(false);
+            if (ownsEnhancedTouch) { EnhancedTouchSupport.Disable(); ownsEnhancedTouch = false; }
+        }
+
+        void Update()
+        {
+            bool tracking = ARSession.state == ARSessionState.SessionTracking;
+            if (placedObject != null)
+                placedObject.SetActive(tracking && placedAnchor != null && placedAnchor.trackingState == TrackingState.Tracking);
+
+            if (Time.unscaledTime >= nextPlaneCountRefresh)
+            {
+                RefreshPlaneCounts();
+                nextPlaneCountRefresh = Time.unscaledTime + 0.2f;
+            }
+            UpdateStatus(tracking);
+            finishScanningButton.gameObject.SetActive(Stage == ARSetupStage.Scanning);
+            confirmPlacementButton.gameObject.SetActive(Stage == ARSetupStage.Placement);
+            finishScanningButton.interactable = CanFinishScanning;
+            confirmPlacementButton.interactable = CanConfirmPlacement;
+            if (!tracking || placing || Stage != ARSetupStage.Placement) { tapCandidate = false; pendingTap = false; return; }
+            ReadMouseTap();
+            if (pendingTap)
+            {
+                pendingTap = false;
+                TryPlace(pendingPosition);
+            }
+        }
+
+        void OnFingerDown(Finger finger)
+        {
+            if (fingerId != -1 || Touch.activeTouches.Count > 1) { tapCandidate = false; return; }
+            fingerId = finger.index;
+            BeginTap(finger.currentTouch.screenPosition);
+        }
+
+        void OnFingerMove(Finger finger)
+        {
+            if (finger.index == fingerId && Vector2.Distance(pressPosition, finger.currentTouch.screenPosition) > TapSlop())
+                tapCandidate = false;
+        }
+
+        void OnFingerUp(Finger finger)
+        {
+            if (finger.index != fingerId) return;
+            if (finger.currentTouch.phase == UnityEngine.InputSystem.TouchPhase.Ended)
+                EndTap(finger.currentTouch.screenPosition);
+            else tapCandidate = false;
+            fingerId = -1;
+        }
+
+        void ReadMouseTap()
+        {
+#if UNITY_EDITOR
+            // Allows the same placement path to be exercised with XR Simulation.
+            if (pendingTap || Touch.activeTouches.Count > 0) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            var position = mouse.position.ReadValue();
+            if (mouse.leftButton.wasPressedThisFrame) BeginTap(position);
+            if (mouse.leftButton.isPressed && Vector2.Distance(pressPosition, position) > TapSlop()) tapCandidate = false;
+            if (mouse.leftButton.wasReleasedThisFrame) EndTap(position);
+#endif
+        }
+
+        static float TapSlop() => Mathf.Max(18f, Mathf.Min(Screen.width, Screen.height) * 0.025f);
+
+        void BeginTap(Vector2 position)
+        {
+            pressPosition = position;
+            pressTime = Time.unscaledTime;
+            tapCandidate = Stage == ARSetupStage.Placement && !IsOverUI(position);
+        }
+
+        void EndTap(Vector2 position)
+        {
+            bool accepted = tapCandidate && Time.unscaledTime - pressTime <= 0.6f &&
+                            Vector2.Distance(pressPosition, position) <= TapSlop() && !IsOverUI(position);
+            tapCandidate = false;
+            if (accepted) { pendingPosition = position; pendingTap = true; }
+        }
+
+        bool IsOverUI(Vector2 position)
+        {
+            if (EventSystem.current == null) return false;
+            uiHits.Clear();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = position }, uiHits);
+            return uiHits.Count > 0;
+        }
+
+        public void TryPlace(Vector2 screenPosition)
+        {
+            if (!isActiveAndEnabled || Stage != ARSetupStage.Placement || placing || ARSession.state != ARSessionState.SessionTracking) return;
+            if (anchorManager.subsystem == null || !anchorManager.subsystem.running || !raycastManager.isActiveAndEnabled)
+            {
+                ShowMessage("AR ещё запускается. Подождите и повторите касание.");
+                return;
+            }
+            hits.Clear();
+            if (raycastManager.Raycast(screenPosition, hits, TrackableType.PlaneWithinPolygon) && hits.Count > 0)
+            {
+                // Only the nearest surface counts: do not place through a wall.
+                var hit = hits[0];
+                var plane = planeManager.GetPlane(hit.trackableId);
+                if (IsPlacementSurface(plane))
+                {
+                    var pose = new Pose(hit.pose.position, Quaternion.Euler(0f, arCamera.transform.eulerAngles.y, 0f));
+                    if (!ARPlaneGeometry.FitsOnSurface(plane, pose, placementHalfExtent, boundaryMargin))
+                    {
+                        ShowMessage("Куб должен целиком помещаться внутри сетки. Выберите точку дальше от края поверхности.");
+                        return;
+                    }
+                    PlaceAsync(pose);
+                    return;
+                }
+            }
+            ShowMessage("Коснитесь сетки на полу или столе. На стенах объект не размещается.");
+        }
+
+        public static bool IsPlacementSurface(ARPlane plane) => ARPlaneGeometry.IsHorizontalPlacementSurface(plane);
+
+        async void PlaceAsync(Pose pose)
+        {
+            placing = true;
+            int operationLifetime = lifetime;
+            ARAnchor newAnchor = null;
+            try
+            {
+                var result = await anchorManager.TryAddAnchorAsync(pose);
+                newAnchor = result.value;
+                if (this == null || !isActiveAndEnabled || operationLifetime != lifetime || Stage != ARSetupStage.Placement)
+                {
+                    RemoveAnchor(newAnchor);
+                    return;
+                }
+                if (!result.status.IsSuccess() || newAnchor == null)
+                {
+                    ShowMessage("Не удалось закрепить объект. Медленно просканируйте поверхность и повторите.");
+                    return;
+                }
+                if (!HasSupportingSurface(new Pose(newAnchor.transform.position, newAnchor.transform.rotation)))
+                {
+                    RemoveAnchor(newAnchor);
+                    newAnchor = null;
+                    ShowMessage("Граница поверхности уточнилась. Выберите место внутри сетки ещё раз.");
+                    return;
+                }
+                var newObject = Instantiate(testObjectPrefab, newAnchor.transform, false);
+                newObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var previousAnchor = placedAnchor;
+                var previousObject = placedObject;
+                placedAnchor = newAnchor;
+                placedObject = newObject;
+                newAnchor = null; // Ownership passed to the current placement.
+                if (previousObject != null) Destroy(previousObject);
+                RemoveAnchor(previousAnchor);
+                messageUntil = 0f;
+            }
+            catch (Exception exception)
+            {
+                RemoveAnchor(newAnchor);
+                if (this != null && isActiveAndEnabled)
+                {
+                    ShowMessage("Ошибка закрепления. Повторите касание после сканирования поверхности.");
+                    Debug.LogWarning("Rift Defense: anchor placement failed: " + exception.Message, this);
+                }
+            }
+            finally
+            {
+                if (this != null && operationLifetime == lifetime) placing = false;
+            }
+        }
+
+        void RemoveAnchor(ARAnchor anchor)
+        {
+            if (anchor == null) return;
+            if (anchorManager != null && anchorManager.isActiveAndEnabled && anchorManager.subsystem != null &&
+                anchorManager.TryRemoveAnchor(anchor)) return;
+            Destroy(anchor.gameObject);
+        }
+
+        void ShowMessage(string message)
+        {
+            temporaryMessage = message;
+            messageUntil = Time.unscaledTime + 4f;
+        }
+
+        public void CompleteScanning()
+        {
+            if (!isActiveAndEnabled || Stage != ARSetupStage.Scanning) return;
+            RefreshPlaneCounts();
+            if (!CanFinishScanning) return;
+            ChangeStage(ARSetupStage.Placement);
+        }
+
+        public void ConfirmPlacement()
+        {
+            if (!isActiveAndEnabled || !CanConfirmPlacement) return;
+            ChangeStage(ARSetupStage.Confirmed);
+        }
+
+        void ChangeStage(ARSetupStage stage)
+        {
+            Stage = stage;
+            tapCandidate = false;
+            pendingTap = false;
+            messageUntil = 0f;
+            ARPlanePresentation.VisualizationEnabled = stage != ARSetupStage.Confirmed;
+        }
+
+        void RefreshPlaneCounts()
+        {
+            HorizontalPlaneCount = 0;
+            VerticalPlaneCount = 0;
+            SuitableHorizontalPlaneCount = 0;
+            foreach (var plane in planeManager.trackables)
+            {
+                if (!ARPlaneGeometry.IsTrackedSurface(plane)) continue;
+                if (plane.alignment == PlaneAlignment.Vertical) VerticalPlaneCount++;
+                else if (plane.alignment == PlaneAlignment.HorizontalUp || plane.alignment == PlaneAlignment.HorizontalDown) HorizontalPlaneCount++;
+                if (ARPlaneGeometry.HasPlacementArea(plane, placementHalfExtent, boundaryMargin)) SuitableHorizontalPlaneCount++;
+            }
+            planeCountText.text = "Горизонтальные: " + HorizontalPlaneCount + "  |  Вертикальные: " + VerticalPlaneCount;
+        }
+
+        bool HasSupportingSurface(Pose pose)
+        {
+            // Re-evaluate current polygons, including a replacement plane after subsumption.
+            // Do not move or reparent an existing anchor when planes merge or refine their boundary.
+            foreach (var plane in planeManager.trackables)
+                if (ARPlaneGeometry.FitsOnSurface(plane, pose, placementHalfExtent, boundaryMargin)) return true;
+            return false;
+        }
+
+        void UpdateStatus(bool tracking)
+        {
+            stageText.text = Stage == ARSetupStage.Scanning ? "СКАНИРОВАНИЕ КОМНАТЫ" :
+                Stage == ARSetupStage.Placement ? "ВЫБОР МЕСТА" : "РАЗМЕЩЕНИЕ ПОДТВЕРЖДЕНО";
+            string message;
+            if (ARSession.state == ARSessionState.Unsupported)
+                message = "Устройство не поддерживает ARCore.";
+            else if (ARSession.state == ARSessionState.NeedsInstall || ARSession.state == ARSessionState.Installing)
+                message = "Установите или обновите Google Play Services for AR и следуйте запросам Android.";
+#if UNITY_ANDROID && !UNITY_EDITOR
+            else if (!cameraManager.permissionGranted)
+                message = "Разрешите доступ к камере. Если доступ отклонён, включите его в настройках приложения.";
+#endif
+            else if (Stage == ARSetupStage.Scanning)
+                message = "Медленно осмотрите комнату, направляя камеру на пол, стены и мебель";
+            else if (!tracking)
+                message = "Медленно двигайте телефон: сканируйте пол, стол и стены при хорошем освещении.";
+            else if (placing)
+                message = "Закрепляем тестовый объект…";
+            else if (Time.unscaledTime < messageUntil)
+                message = temporaryMessage;
+            else if (placedAnchor != null && placedAnchor.trackingState != TrackingState.Tracking)
+                message = "Отслеживание потеряно. Верните камеру к ранее отсканированной поверхности.";
+            else if (Stage == ARSetupStage.Confirmed)
+                message = "Объект закреплён. Осмотрите его со всех сторон. Поиск поверхностей продолжается в фоне.";
+            else if (placedAnchor != null)
+                message = CanConfirmPlacement
+                    ? "Можно переместить куб касанием другой поверхности или подтвердить размещение."
+                    : "Границы поверхности уточняются. Переместите куб внутрь сетки, чтобы подтвердить размещение.";
+            else
+            {
+                message = "Выберите поверхность для размещения ядра";
+            }
+            if (statusText.text != message) statusText.text = message;
+        }
+    }
+}
