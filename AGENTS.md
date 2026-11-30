@@ -48,3 +48,13 @@ This section is managed by KitWright MCP for Unity. Everything between the begin
 
 - Target 60 FPS on Android, including after application resume. Keep VSync disabled and ARSession.matchFrameRateRequested false so the AR provider does not override the render target.
 - Do not introduce automatic FPS caps based on smartphone model. Consider modern smartphones as well as Pocophone F1; development is not limited to Pocophone F1 performance.
+
+## Playable game (0.4.0)
+
+- Preserve the existing AR diagnostics and full-footprint boundary checks. Gameplay is under `Assets/RiftDefense/Game/Runtime`; balance and asset references are in `Game/Config/RiftBalance.asset` and `RiftCatalog.asset`.
+- AR roots deliberately start inactive in SampleScene. The menu starts the session; do not auto-enable them while "repairing" references. The build validator includes intentionally inactive AR components.
+- Enable EnhancedTouchSupport before subscribing to Enhanced Touch callbacks, and balance each owned Enable/Disable pair. Construction remains alive while the AR placement root is disabled in menus.
+- Use boundary-local XZ vertices for geometry; ARPlane.center in the installed API is a world-space Vector3. Anchors are never directly moved to rotate or scale a placed child.
+- Layer 29 is reserved for the menu model; layer 30 belongs to XR Simulation. Keep the menu camera isolated from the simulated environment.
+- Third-party provenance is in ASSETS.md. The GLB reader is editor-only; do not add a runtime GLB package for already converted models.
+- The build output stays `Builds/Android/RiftDefense-AR-Test.apk`; generated builds remain ignored by Git. Do not push to GitHub without explicit user permission.

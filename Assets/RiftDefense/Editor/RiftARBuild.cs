@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using RiftDefense.AR;
+using RiftDefense.Game;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.Android;
@@ -31,6 +32,7 @@ namespace RiftDefense.Editor
         public static string[] ValidateConfiguration()
         {
             var errors = new List<string>();
+            ValidateGame(errors);
             if (PlayerSettings.productName != "Rift Defense" || new DirectoryInfo(Application.dataPath).Parent.Name != "Rift Defense")
                 errors.Add("This setup belongs exclusively to the Rift Defense project.");
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) errors.Add("Active build target must be Android.");
@@ -49,12 +51,12 @@ namespace RiftDefense.Editor
             var scene = SceneManager.GetActiveScene();
             if (scene.path != ScenePath) errors.Add("Open SampleScene before validating or building the AR test.");
             if (scene.isDirty) errors.Add("Save the AR test scene before building.");
-            if (UnityEngine.Object.FindObjectsByType<ARSession>(FindObjectsSortMode.None).Length != 1) errors.Add("Exactly one active AR Session is required.");
-            var origin = UnityEngine.Object.FindFirstObjectByType<XROrigin>();
-            var planes = UnityEngine.Object.FindFirstObjectByType<ARPlaneManager>();
-            var raycasts = UnityEngine.Object.FindFirstObjectByType<ARRaycastManager>();
-            var anchors = UnityEngine.Object.FindFirstObjectByType<ARAnchorManager>();
-            var placement = UnityEngine.Object.FindFirstObjectByType<ARPlacementController>();
+            if (UnityEngine.Object.FindObjectsByType<ARSession>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length != 1) errors.Add("Exactly one active AR Session is required.");
+            var origin = UnityEngine.Object.FindFirstObjectByType<XROrigin>(FindObjectsInactive.Include);
+            var planes = UnityEngine.Object.FindFirstObjectByType<ARPlaneManager>(FindObjectsInactive.Include);
+            var raycasts = UnityEngine.Object.FindFirstObjectByType<ARRaycastManager>(FindObjectsInactive.Include);
+            var anchors = UnityEngine.Object.FindFirstObjectByType<ARAnchorManager>(FindObjectsInactive.Include);
+            var placement = UnityEngine.Object.FindFirstObjectByType<ARPlacementController>(FindObjectsInactive.Include);
             if (origin == null || origin.Camera == null) errors.Add("XR Origin needs its AR camera.");
             if (planes == null || planes.requestedDetectionMode != (PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical)) errors.Add("Enable horizontal and vertical plane detection.");
             if (planes == null || planes.planePrefab == null) errors.Add("Missing plane visualization prefab.");
@@ -73,7 +75,7 @@ namespace RiftDefense.Editor
                     if (serialized.FindProperty(field)?.objectReferenceValue == null) errors.Add("Placement reference missing: " + field);
             }
             var camera = origin == null ? null : origin.Camera;
-            var diagnostics = UnityEngine.Object.FindFirstObjectByType<ARScanDiagnostics>();
+            var diagnostics = UnityEngine.Object.FindFirstObjectByType<ARScanDiagnostics>(FindObjectsInactive.Include);
             if (diagnostics == null) errors.Add("Missing live AR diagnostics.");
             else
             {
@@ -81,7 +83,7 @@ namespace RiftDefense.Editor
                 foreach (var field in new[] { "placement", "trackedCamera", "cameraManager", "warningText", "warningPanel", "fpsText" })
                     if (ds.FindProperty(field)?.objectReferenceValue == null) errors.Add("Diagnostic reference missing: " + field);
             }
-            if (UnityEngine.Object.FindFirstObjectByType<ARPerformanceSettings>() == null) errors.Add("Missing 60 FPS runtime configuration.");
+            if (UnityEngine.Object.FindFirstObjectByType<ARPerformanceSettings>(FindObjectsInactive.Include) == null) errors.Add("Missing 60 FPS runtime configuration.");
             if (origin != null && (origin.transform.lossyScale - Vector3.one).sqrMagnitude > 0.000001f) errors.Add("XR Origin must use meter scale (1,1,1).");
             if (planes != null && planes.planePrefab != null)
             {
@@ -119,6 +121,30 @@ namespace RiftDefense.Editor
             var errors = ValidateConfiguration();
             if (errors.Length == 0) Debug.Log("Rift Defense AR: Android configuration validation passed.");
             else foreach (var error in errors) Debug.LogError("Rift Defense AR: " + error);
+        }
+
+        static void ValidateGame(List<string> errors)
+        {
+            var game=UnityEngine.Object.FindFirstObjectByType<RiftGame>(FindObjectsInactive.Include);
+            if(game==null||!game.enabled){errors.Add("Missing enabled Rift Defense game host.");return;}
+            var data=new SerializedObject(game);
+            foreach(var field in new[]{"catalog","placement","diagnostics","arCamera","menuCamera","sessionRoot","rigRoot","placementRoot","legacyUI","scanPanel","menuStage","session","planeManager","raycastManager","anchorManager","hud"})
+                if(data.FindProperty(field)?.objectReferenceValue==null)errors.Add("Missing game reference: "+field);
+            foreach(var field in new[]{"sessionRoot","rigRoot","placementRoot","legacyUI"})
+            {var go=data.FindProperty(field)?.objectReferenceValue as GameObject;if(go!=null&&go.activeSelf)errors.Add("AR must start after the menu button: "+field);}
+            var catalog=game.Catalog;
+            if(catalog==null||catalog.balance==null){errors.Add("Missing game catalog/balance.");return;}
+            if(catalog.balance.waves==null||catalog.balance.waves.Length!=5)errors.Add("Expected five complete waves.");
+            if(catalog.enemies==null||catalog.enemies.Length!=4||catalog.enemies.Any(x=>x==null))errors.Add("Expected three enemy types and boss prefabs.");
+            if(catalog.turrets==null||catalog.turrets.Length!=3||catalog.turrets.Any(x=>x==null))errors.Add("Expected three turret prefabs.");
+            if(new[]{catalog.core,catalog.blaster,catalog.portal,catalog.projectile,catalog.effect}.Any(x=>x==null))errors.Add("Missing core, blaster, portal, projectile or effects prefab.");
+            if(catalog.core!=null&&catalog.core.GetComponent<RiftEntity>()==null)errors.Add("Core must have working health.");
+            if(game.HUD==null)errors.Add("Missing game HUD.");
+            else
+            {
+                var hud=new SerializedObject(game.HUD);var it=hud.GetIterator();
+                if(it.NextVisible(true))do{if(it.propertyType==SerializedPropertyType.ObjectReference&&it.name!="m_Script"&&it.objectReferenceValue==null)errors.Add("Missing HUD reference: "+it.propertyPath);}while(it.NextVisible(true));
+            }
         }
 
         [MenuItem("Rift Defense/AR/Build Test APK")]

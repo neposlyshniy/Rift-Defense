@@ -95,12 +95,26 @@ namespace RiftDefense.AR
         public static bool HasPlacementArea(ARPlane plane, float halfExtent, float margin)
         {
             if (!IsHorizontalPlacementSurface(plane)) return false;
-            var polygon = plane.boundary;
-            Vector2 center = Vector2.zero;
-            for (int i = 0; i < polygon.Length; i++) center += polygon[i];
-            center /= polygon.Length;
-            // Conservative eligibility: a complete 20 cm footprint plus clearance must fit now, without a timer.
-            return ContainsFootprint(polygon, center, Vector2.right * halfExtent, Vector2.up * halfExtent, margin);
+            return HasFootprintArea(plane.boundary,halfExtent,margin);
+        }
+
+        public static bool HasFootprintArea(NativeArray<Vector2> polygon,float halfExtent,float margin)
+        {
+            if(!polygon.IsCreated||polygon.Length<3)return false;
+            Vector2 weighted=Vector2.zero,mean=Vector2.zero,min=new(float.MaxValue,float.MaxValue),max=new(float.MinValue,float.MinValue);float signedAreaTwice=0;
+            for(int i=0;i<polygon.Length;i++)
+            {
+                var a=polygon[i];var b=polygon[(i+1)%polygon.Length];float cross=Cross(a,b);
+                signedAreaTwice+=cross;weighted+=(a+b)*cross;mean+=a;min=Vector2.Min(min,a);max=Vector2.Max(max,a);
+            }
+            if(Mathf.Abs(signedAreaTwice)<.0002f||max.x-min.x<2*(halfExtent+margin)-Epsilon||max.y-min.y<2*(halfExtent+margin)-Epsilon)return false;
+            // A vertex average can lie near an edge when boundary samples are unevenly distributed.
+            // Prefer the area centroid, then a few bounded candidates; every candidate uses the exact footprint test.
+            Vector2 right=Vector2.right*halfExtent,forward=Vector2.up*halfExtent;
+            if(ContainsFootprint(polygon,weighted/(3*signedAreaTwice),right,forward,margin)||ContainsFootprint(polygon,mean/polygon.Length,right,forward,margin))return true;
+            for(int x=1;x<=4;x++)for(int y=1;y<=4;y++)
+                if(ContainsFootprint(polygon,new Vector2(Mathf.Lerp(min.x,max.x,x/5f),Mathf.Lerp(min.y,max.y,y/5f)),right,forward,margin))return true;
+            return false;
         }
 
         static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;

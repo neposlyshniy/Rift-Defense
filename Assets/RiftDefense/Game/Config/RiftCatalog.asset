@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae3d1c21fb1d84a428dba02dbd2090bf, type: 3}
+  m_Name: RiftCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::RiftDefense.Game.RiftCatalog
+  balance: {fileID: 11400000, guid: 6f65fcdb2e415064e9dc940ab67d5da0, type: 2}
+  core: {fileID: 5142613914122789126, guid: f2bfcada92ba2ee448452667c6b69290, type: 3}
+  blaster: {fileID: 5120189816226566373, guid: cb6a49da4c0d01e4498a5209b4dcae1b, type: 3}
+  portal: {fileID: 1085983075777622191, guid: 05c5ddfb33ccc68468dc36e709307b8f, type: 3}
+  effect: {fileID: 3289651204332596764, guid: 9f9054be322879a4aba6256a9530e9b6, type: 3}
+  projectile: {fileID: 6144760306208818897, guid: 400e58d39e9d54148b46709bdb5690cc, type: 3}
+  enemies:
+  - {fileID: 6015325100683728206, guid: ab3afe401ae44b84fa1a425386462dc6, type: 3}
+  - {fileID: 8203442589109068058, guid: a2964abcf2537214fb371c9ba62642fa, type: 3}
+  - {fileID: 2951569964496890303, guid: f4d2611a8e3dad246b66da7a87d222f5, type: 3}
+  - {fileID: 4893321924081752022, guid: 19717fbe1abc5414bb9b9cdf5ac9a1d0, type: 3}
+  turrets:
+  - {fileID: 8422299363699101200, guid: 7ab820fd68005724da08813eb095ce1b, type: 3}
+  - {fileID: 327454602891590509, guid: 2b23d949d90c66a4fa96c605eecca62d, type: 3}
+  - {fileID: 6135802446454485573, guid: 1a06c69708d21df46afa1088122247f2, type: 3}
+  validPreview: {fileID: 2100000, guid: d79781af6c87bf445a264d0786342d5c, type: 2}
+  invalidPreview: {fileID: 2100000, guid: 53065e92e3e288b46b526d0a42b620ad, type: 2}
+  font: {fileID: 11400000, guid: b1c57f39d5dc1274db50766efbc4e7d5, type: 2}
+  shot: {fileID: 8300000, guid: ccbb52d3be9c7a841a3b66eb3655c5a4, type: 3}
+  reload: {fileID: 8300000, guid: 3a4344946fd362048830d8b6e2c1f9f4, type: 3}
+  machinegun: {fileID: 8300000, guid: 23981195ce041444b90af31c12e28a83, type: 3}
+  laser: {fileID: 8300000, guid: d8eb0f43cedbe9547afa2812046be3f2, type: 3}
+  rocket: {fileID: 8300000, guid: 29f6d7fb39239e640adc8c8c820236c7, type: 3}
+  impact: {fileID: 8300000, guid: b7bdc7f12805cb748917bdc6e22c412b, type: 3}
+  explosion: {fileID: 8300000, guid: 0cc596b14e7b5ef449bf95c608959ed9, type: 3}
+  portalOpen: {fileID: 8300000, guid: 315080e1dfbcfc140a688e45d14b4f38, type: 3}
+  portalClose: {fileID: 8300000, guid: 3a4344946fd362048830d8b6e2c1f9f4, type: 3}
+  coreHum: {fileID: 8300000, guid: f45dd1ab2b1103149a8a45e51951e676, type: 3}
+  coreDamage: {fileID: 8300000, guid: b7bdc7f12805cb748917bdc6e22c412b, type: 3}
+  uiClick: {fileID: 8300000, guid: f930fbd431bc9d34297d4d618ba6d617, type: 3}
+  build: {fileID: 8300000, guid: 315080e1dfbcfc140a688e45d14b4f38, type: 3}
+  upgrade: {fileID: 8300000, guid: 29f6d7fb39239e640adc8c8c820236c7, type: 3}
+  waveStart: {fileID: 8300000, guid: 24f4dcd24a7e21546be385c97fac98bf, type: 3}
+  waveEnd: {fileID: 8300000, guid: e619d45572c0cd14fbc087f7ce962911, type: 3}
+  victory: {fileID: 8300000, guid: af4769dda1871a44e953ddbe312ad28b, type: 3}
+  defeat: {fileID: 8300000, guid: 571508c5e40ecbc41accb025935718b1, type: 3}
+  menuMusic: {fileID: 8300000, guid: eb4abd48f22affd4db44a3520859d144, type: 3}
+  battleMusic: {fileID: 8300000, guid: 99b77c21f7a1a62489a80838341e716e, type: 3}

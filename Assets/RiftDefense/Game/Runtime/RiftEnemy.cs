@@ -1,0 +1,39 @@
+using UnityEngine;
+namespace RiftDefense.Game
+{
+    public sealed class RiftEnemy : MonoBehaviour
+    {
+        public RiftEntity Entity {get;private set;}
+        public int Type {get;private set;}
+        RiftGame game;EnemyStats stats;RiftEntity target;float nextTarget,attackClock,age,seed,phaseDamage;
+        public void Initialize(RiftGame game,int type)
+        {
+            this.game=game;Type=type;stats=game.Balance.enemies[type];Entity=GetComponent<RiftEntity>();
+            Entity.Initialize(game,type==3?RiftEntityKind.Boss:RiftEntityKind.Enemy,stats.health);target=null;nextTarget=attackClock=age=0;seed=Random.value*10;
+        }
+        public void Tick(float dt)
+        {
+            age+=dt;nextTarget-=dt;attackClock-=dt;
+            if(nextTarget<=0||target==null||!target.Alive){target=game.ChooseEnemyTarget(Type,transform.position);nextTarget=.45f;}
+            if(target==null)return;
+            var to=target.Aim-transform.position;float distance=to.magnitude;
+            if(to.sqrMagnitude>.0001f)transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(to),dt*3f);
+            bool enraged=Type==3&&Entity.Health<Entity.MaxHealth*.5f;
+            if(distance>stats.range)
+            {
+                Vector3 velocity=to.normalized*stats.speed*(enraged?1.25f:1f);
+                velocity+=Vector3.up*(Mathf.Sin(age*2+seed)*.035f);
+                transform.position=game.World.FlightStep(transform.position,transform.position+velocity*dt,Entity.radius);
+            }
+            if(distance<=stats.range+.1f&&attackClock<=0)
+            {
+                attackClock=stats.attackInterval*(enraged?.65f:1f);phaseDamage=stats.damage;
+                game.LaunchProjectile(Entity.Aim,target,phaseDamage,1.8f,0,false);
+                game.Audio.Play(Type==3?game.Catalog.rocket:game.Catalog.laser,Entity.Aim,Type==3?.5f:.22f);
+                if(enraged)
+                    for(int i=0;i<game.Turrets.Count;i++){var turret=game.Turrets[i];if(turret!=null&&turret.Entity.Alive){game.LaunchProjectile(Entity.Aim,turret.Entity,stats.damage*.5f,1.6f,0,false);break;}}
+            }
+            Entity.TickVisual(dt,game.ARCamera);
+        }
+    }
+}

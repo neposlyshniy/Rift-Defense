@@ -52,6 +52,13 @@ namespace RiftDefense.AR
         bool supportCached;
         int lastHorizontalCount = -1, lastVerticalCount = -1;
         string lastStatus, lastStageTitle;
+        float previewYaw, previewScale=1, nextDrag;
+        float minimumPreviewScale=.7f,maximumPreviewScale=1.4f;
+        bool yawInitialized, twoFingerGesture;
+        Vector2 previousGestureA,previousGestureB;
+        public float PreviewScale=>previewScale;
+        float CurrentHalfExtent=>placementHalfExtent*previewScale;
+        Pose PreviewPose=>new Pose(placedAnchor.transform.position,placedObject!=null?placedObject.transform.rotation:placedAnchor.transform.rotation);
         bool OrientationAllowsInteraction => diagnostics == null || !diagnostics.IsPhysicalPortrait;
 
         public ARSetupStage Stage { get; private set; } = ARSetupStage.Scanning;
@@ -113,6 +120,7 @@ namespace RiftDefense.AR
 
         void Update()
         {
+            ReadPreviewGesture();
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
             if (placedObject != null)
             {
@@ -124,7 +132,7 @@ namespace RiftDefense.AR
             {
                 RefreshPlaneCounts();
                 supportCached = Stage == ARSetupStage.Placement && placedAnchor != null && tracking &&
-                    HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
+                    HasSupportingSurface(PreviewPose);
                 UpdateStatus(tracking);
                 SetActiveIfChanged(finishScanningButton.gameObject, Stage == ARSetupStage.Scanning);
                 SetActiveIfChanged(confirmPlacementButton.gameObject, Stage == ARSetupStage.Placement);
@@ -151,7 +159,11 @@ namespace RiftDefense.AR
         void OnFingerMove(Finger finger)
         {
             if (finger.index == fingerId && Vector2.Distance(pressPosition, finger.currentTouch.screenPosition) > TapSlop())
+            {
                 tapCandidate = false;
+                if(Stage==ARSetupStage.Placement&&Touch.activeTouches.Count==1&&placedObject!=null&&!IsOverUI(finger.currentTouch.screenPosition)&&Time.unscaledTime>=nextDrag)
+                {nextDrag=Time.unscaledTime+.2f;TryPlace(finger.currentTouch.screenPosition);}
+            }
         }
 
         void OnFingerUp(Finger finger)
@@ -218,10 +230,11 @@ namespace RiftDefense.AR
                 var plane = planeManager.GetPlane(hit.trackableId);
                 if (IsPlacementSurface(plane))
                 {
-                    var pose = new Pose(hit.pose.position, Quaternion.Euler(0f, arCamera.transform.eulerAngles.y, 0f));
-                    if (!ARPlaneGeometry.FitsOnSurface(plane, pose, placementHalfExtent, boundaryMargin))
+                    if(!yawInitialized){previewYaw=arCamera.transform.eulerAngles.y;yawInitialized=true;}
+                    var pose = new Pose(hit.pose.position, Quaternion.Euler(0f, previewYaw, 0f));
+                    if (!ARPlaneGeometry.FitsOnSurface(plane, pose, CurrentHalfExtent, boundaryMargin))
                     {
-                        ShowMessage("Куб должен целиком помещаться внутри сетки. Выберите точку дальше от края поверхности.");
+                        ShowMessage("Ядро должно целиком помещаться внутри сетки. Выберите точку дальше от края поверхности.");
                         return;
                     }
                     PlaceAsync(pose);
@@ -252,7 +265,7 @@ namespace RiftDefense.AR
                     ShowMessage("Не удалось закрепить объект. Медленно просканируйте поверхность и повторите.");
                     return;
                 }
-                if (!HasSupportingSurface(new Pose(newAnchor.transform.position, newAnchor.transform.rotation)))
+                if (!HasSupportingSurface(new Pose(newAnchor.transform.position, pose.rotation)))
                 {
                     RemoveAnchor(newAnchor);
                     newAnchor = null;
@@ -261,6 +274,8 @@ namespace RiftDefense.AR
                 }
                 var newObject = Instantiate(testObjectPrefab, newAnchor.transform, false);
                 newObject.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                newObject.transform.rotation=pose.rotation;
+                newObject.transform.localScale=Vector3.one*previewScale;
                 var previousAnchor = placedAnchor;
                 var previousObject = placedObject;
                 placedAnchor = newAnchor;
@@ -309,11 +324,41 @@ namespace RiftDefense.AR
             ChangeStage(ARSetupStage.Placement);
         }
 
+        public void SetFootprint(float halfExtent,float minScale=.7f,float maxScale=1.4f){placementHalfExtent=halfExtent;minimumPreviewScale=minScale;maximumPreviewScale=maxScale;nextPlaneCountRefresh=0;}
+
+        public void ResetPlacement()
+        {
+            lifetime++;placing=false;fingerId=-1;tapCandidate=pendingTap=false;twoFingerGesture=false;
+            if(placedObject!=null)Destroy(placedObject);RemoveAnchor(placedAnchor);placedObject=null;placedAnchor=null;
+            previewScale=1;previewYaw=0;yawInitialized=false;supportCached=false;ChangeStage(ARSetupStage.Scanning);
+        }
+
+        public bool AdjustPreview(float yawDelta,float scaleMultiplier)
+        {
+            if(Stage!=ARSetupStage.Placement||placedObject==null||placing||!OrientationAllowsInteraction||ARSession.state!=ARSessionState.SessionTracking)return false;
+            float newScale=Mathf.Clamp(previewScale*scaleMultiplier,minimumPreviewScale,maximumPreviewScale);float newYaw=previewYaw+yawDelta;
+            var pose=new Pose(placedAnchor.transform.position,Quaternion.Euler(0,newYaw,0));bool fits=false;
+            foreach(var plane in planeManager.trackables)if(ARPlaneGeometry.FitsOnSurface(plane,pose,placementHalfExtent*newScale,boundaryMargin)){fits=true;break;}
+            if(!fits){ShowMessage("Ядро должно целиком помещаться внутри сетки");return false;}
+            previewYaw=newYaw;previewScale=newScale;placedObject.transform.rotation=pose.rotation;placedObject.transform.localScale=Vector3.one*newScale;
+            supportCached=true;nextPlaneCountRefresh=0;return true;
+        }
+
+        void ReadPreviewGesture()
+        {
+            var touches=Touch.activeTouches;
+            if(Stage!=ARSetupStage.Placement||touches.Count!=2){twoFingerGesture=false;return;}
+            tapCandidate=pendingTap=false;Vector2 a=touches[0].screenPosition,b=touches[1].screenPosition;
+            if(IsOverUI(a)||IsOverUI(b)){twoFingerGesture=false;return;}
+            if(twoFingerGesture){float distance=Vector2.Distance(previousGestureA,previousGestureB);if(distance>10)AdjustPreview(Vector2.SignedAngle(previousGestureB-previousGestureA,b-a),Vector2.Distance(a,b)/distance);}
+            previousGestureA=a;previousGestureB=b;twoFingerGesture=true;
+        }
+
         public void ConfirmPlacement()
         {
             if (!isActiveAndEnabled || Stage != ARSetupStage.Placement) return;
             // Never trust a throttled UI cache for the actual confirmation action.
-            supportCached = placedAnchor != null && HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
+            supportCached = placedAnchor != null && HasSupportingSurface(PreviewPose);
             if (!isActiveAndEnabled || !CanConfirmPlacement) return;
             ChangeStage(ARSetupStage.Confirmed);
         }
@@ -339,7 +384,7 @@ namespace RiftDefense.AR
                 if (plane.alignment == PlaneAlignment.Vertical) VerticalPlaneCount++;
                 else if (plane.alignment == PlaneAlignment.HorizontalUp || plane.alignment == PlaneAlignment.HorizontalDown) HorizontalPlaneCount++;
                 if (plane.alignment == PlaneAlignment.HorizontalUp &&
-                    (plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasPlacementArea(placementHalfExtent, boundaryMargin) : ARPlaneGeometry.HasPlacementArea(plane, placementHalfExtent, boundaryMargin))) SuitableHorizontalPlaneCount++;
+                    (plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasPlacementArea(CurrentHalfExtent, boundaryMargin) : ARPlaneGeometry.HasPlacementArea(plane, CurrentHalfExtent, boundaryMargin))) SuitableHorizontalPlaneCount++;
             }
             if (lastHorizontalCount != HorizontalPlaneCount || lastVerticalCount != VerticalPlaneCount)
             {
@@ -353,7 +398,7 @@ namespace RiftDefense.AR
             // Re-evaluate current polygons, including a replacement plane after subsumption.
             // Do not move or reparent an existing anchor when planes merge or refine their boundary.
             foreach (var plane in planeManager.trackables)
-                if (ARPlaneGeometry.FitsOnSurface(plane, pose, placementHalfExtent, boundaryMargin)) return true;
+                if (ARPlaneGeometry.FitsOnSurface(plane, pose, CurrentHalfExtent, boundaryMargin)) return true;
             return false;
         }
 
@@ -368,19 +413,19 @@ namespace RiftDefense.AR
             else if (!tracking)
                 message = "Ожидаем восстановления отслеживания пространства";
             else if (placing)
-                message = "Закрепляем тестовый объект…";
+                message = "Закрепляем ядро…";
             else if (Time.unscaledTime < messageUntil)
                 message = temporaryMessage;
             else if (placedAnchor != null && placedAnchor.trackingState != TrackingState.Tracking)
                 message = "Привязка объекта уточняется. Направьте камеру на место размещения";
             else if (Stage == ARSetupStage.Confirmed && placedAnchor == null)
-                message = "Привязка потеряна. Перезапустите тест для нового размещения";
+                message = "Привязка потеряна. Перезапустите игру для нового размещения";
             else if (Stage == ARSetupStage.Confirmed)
                 message = "Объект закреплён. Осмотрите его со всех сторон. Поиск поверхностей продолжается в фоне.";
             else if (placedAnchor != null)
                 message = supportCached
-                    ? "Можно переместить куб касанием другой поверхности или подтвердить размещение."
-                    : "Границы поверхности уточняются. Переместите куб внутрь сетки, чтобы подтвердить размещение.";
+                    ? "Перетащите ядро; два пальца: поворот и масштаб. Затем подтвердите."
+                    : "Границы поверхности уточняются. Переместите ядро внутрь сетки, чтобы подтвердить размещение.";
             else
             {
                 message = "Выберите поверхность для размещения ядра";
