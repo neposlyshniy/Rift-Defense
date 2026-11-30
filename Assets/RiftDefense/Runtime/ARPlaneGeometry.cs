@@ -11,9 +11,11 @@ namespace RiftDefense.AR
         const float Epsilon = 0.00001f;
         public const float SurfaceHeightTolerance = 0.04f;
 
-        public static bool IsTrackedSurface(ARPlane plane) => plane != null && plane.subsumedBy == null &&
-            plane.trackingState == TrackingState.Tracking && plane.boundary.IsCreated && plane.boundary.Length >= 3 &&
-            Area(plane.boundary) > 0.0001f;
+        public static bool IsTrackedSurface(ARPlane plane)
+        {
+            if (plane == null || plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking || !plane.boundary.IsCreated || plane.boundary.Length < 3) return false;
+            return plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasValidBoundary : Area(plane.boundary) > .0001f;
+        }
 
         public static bool IsHorizontalPlacementSurface(ARPlane plane) => IsTrackedSurface(plane) &&
             plane.alignment == PlaneAlignment.HorizontalUp;
@@ -81,7 +83,7 @@ namespace RiftDefense.AR
 
         public static bool FitsOnSurface(ARPlane plane, Pose worldPose, float halfExtent, float margin)
         {
-            if (!IsHorizontalPlacementSurface(plane)) return false;
+            if (!IsHorizontalPlacementSurface(plane) || Area(plane.boundary) <= .0001f) return false;
             var local = plane.transform.InverseTransformPoint(worldPose.position);
             if (Mathf.Abs(local.y) > SurfaceHeightTolerance) return false;
             var right = plane.transform.InverseTransformVector(worldPose.rotation * Vector3.right * halfExtent);

@@ -25,7 +25,7 @@ namespace RiftDefense.Editor
     public static class RiftARBuild
     {
         public const string ScenePath = "Assets/Scenes/SampleScene.unity";
-        public static string ApkPath => "Builds/Android/RiftDefense-AR-Test-" + PlayerSettings.bundleVersion + ".apk";
+        public const string ApkPath = "Builds/Android/RiftDefense-AR-Test.apk";
         public static string LastBuildResult { get; private set; } = "Not started";
 
         public static string[] ValidateConfiguration()
@@ -37,6 +37,7 @@ namespace RiftDefense.Editor
             if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP) errors.Add("IL2CPP is required.");
             if (PlayerSettings.Android.targetArchitectures != AndroidArchitecture.ARM64) errors.Add("Use ARM64 for this test APK.");
             if ((int)PlayerSettings.Android.minSdkVersion < 26) errors.Add("Minimum API level must be at least 26.");
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.AutoRotation || !PlayerSettings.allowedAutorotateToLandscapeLeft || !PlayerSettings.allowedAutorotateToLandscapeRight || PlayerSettings.allowedAutorotateToPortrait || PlayerSettings.allowedAutorotateToPortraitUpsideDown) errors.Add("Use autorotation restricted to both landscape orientations.");
             if (!PlayerSettings.GetGraphicsAPIs(BuildTarget.Android).SequenceEqual(new[] { GraphicsDeviceType.OpenGLES3 })) errors.Add("Use OpenGLES3 for this AR test.");
             if (PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) == "com.unity.template.ar_mobile") errors.Add("Replace the template application identifier.");
             var settings = ARCoreSettings.currentSettings;
@@ -68,10 +69,19 @@ namespace RiftDefense.Editor
             else
             {
                 var serialized = new SerializedObject(placement);
-                foreach (var field in new[] { "planeManager", "raycastManager", "anchorManager", "cameraManager", "arCamera", "testObjectPrefab", "statusText", "stageText", "planeCountText", "finishScanningButton", "confirmPlacementButton" })
+                foreach (var field in new[] { "planeManager", "raycastManager", "anchorManager", "cameraManager", "arCamera", "testObjectPrefab", "statusText", "stageText", "planeCountText", "finishScanningButton", "confirmPlacementButton", "diagnostics" })
                     if (serialized.FindProperty(field)?.objectReferenceValue == null) errors.Add("Placement reference missing: " + field);
             }
             var camera = origin == null ? null : origin.Camera;
+            var diagnostics = UnityEngine.Object.FindFirstObjectByType<ARScanDiagnostics>();
+            if (diagnostics == null) errors.Add("Missing live AR diagnostics.");
+            else
+            {
+                var ds = new SerializedObject(diagnostics);
+                foreach (var field in new[] { "placement", "trackedCamera", "cameraManager", "warningText", "warningPanel", "fpsText" })
+                    if (ds.FindProperty(field)?.objectReferenceValue == null) errors.Add("Diagnostic reference missing: " + field);
+            }
+            if (UnityEngine.Object.FindFirstObjectByType<ARPerformanceSettings>() == null) errors.Add("Missing 60 FPS runtime configuration.");
             if (origin != null && (origin.transform.lossyScale - Vector3.one).sqrMagnitude > 0.000001f) errors.Add("XR Origin must use meter scale (1,1,1).");
             if (planes != null && planes.planePrefab != null)
             {
@@ -126,7 +136,8 @@ namespace RiftDefense.Editor
                     scenes = new[] { ScenePath },
                     locationPathName = ApkPath,
                     target = BuildTarget.Android,
-                    options = BuildOptions.Development
+                    // Device performance tests should not pay Development/profiler instrumentation overhead.
+                    options = BuildOptions.None
                 });
                 var result = new TestBuildResult
                 {

@@ -3,7 +3,7 @@ Shader "Rift Defense/AR Surface Grid"
     Properties
     {
         _GridColor ("Grid Color", Color) = (0.15, 0.9, 1, 0.55)
-        _FillColor ("Fill Color", Color) = (0.05, 0.55, 0.7, 0.06)
+        _FillColor ("Fill Color (unused)", Color) = (0, 0, 0, 0)
         _GridSize ("Cell Size (meters)", Float) = 0.1
         _PlaneAlpha ("Plane Alpha", Range(0,1)) = 1
     }
@@ -41,10 +41,14 @@ Shader "Rift Defense/AR Surface Grid"
                 float2 cells = input.planePosition / max(_GridSize, 0.01);
                 float2 distanceToLine = abs(frac(cells - 0.5) - 0.5) / max(fwidth(cells), 0.0001);
                 half gridLine = 1.0 - saturate(min(distanceToLine.x, distanceToLine.y));
-                half4 color = lerp(_FillColor, _GridColor, gridLine);
+                // No full-surface translucent fill. Suppress subpixel grids to reduce moire during motion.
+                float footprint = max(fwidth(cells).x, fwidth(cells).y);
+                half fade = 1.0 - smoothstep(0.3, 0.8, footprint);
+                half4 color = _GridColor;
                 // Native ARPlaneMeshGenerator triangulates only the actual boundary vertices.
                 // No legacy UV2/center-vertex feathering: geometry itself clips the grid to ARPlane.boundary.
-                color.a *= _PlaneAlpha;
+                color.a *= _PlaneAlpha * gridLine * fade;
+                clip(color.a - 0.01);
                 return color;
             }
             ENDHLSL

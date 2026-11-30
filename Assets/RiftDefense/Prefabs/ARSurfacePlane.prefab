@@ -134,3 +134,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6866d085d02afef4ab7b45444ff84341, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RiftDefense.AR.ARPlanePresentation
+  horizontalMaterial: {fileID: 2100000, guid: eb1ac793379bbd94b9375e35202d334c, type: 2}
+  verticalMaterial: {fileID: 2100000, guid: 9e7b23f6460eb80468efa73e92947299, type: 2}

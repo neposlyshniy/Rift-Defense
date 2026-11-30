@@ -12,35 +12,58 @@ namespace RiftDefense.AR
         public static bool VisualizationEnabled { get; set; } = true;
         public static readonly Color HorizontalColor = new(0.15f, 0.9f, 1f, 0.55f);
         public static readonly Color VerticalColor = new(0.72f, 0.38f, 1f, 0.55f);
-        static readonly int GridColorId = Shader.PropertyToID("_GridColor");
-        static readonly int FillColorId = Shader.PropertyToID("_FillColor");
+        [SerializeField] Material horizontalMaterial;
+        [SerializeField] Material verticalMaterial;
         ARPlane plane;
         MeshRenderer meshRenderer;
-        MaterialPropertyBlock properties;
         PlaneAlignment previousAlignment = PlaneAlignment.None;
+        bool validBoundary;
+        int boundaryRevision, fitRevision = -1;
+        float fitHalfExtent, fitMargin, trackingSince;
+        bool cachedFit, wasTracking;
+        public bool HasValidBoundary => validBoundary;
+        public static int GlobalBoundaryRevision { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetVisibility() => VisualizationEnabled = true;
+        static void ResetVisibility() { VisualizationEnabled = true; GlobalBoundaryRevision = 0; }
 
         void Awake()
         {
             plane = GetComponent<ARPlane>();
             meshRenderer = GetComponent<MeshRenderer>();
-            properties = new MaterialPropertyBlock();
+        }
+
+        void OnEnable() { plane.boundaryChanged += OnBoundaryChanged; RefreshBoundary(); }
+        void OnDisable() { plane.boundaryChanged -= OnBoundaryChanged; GlobalBoundaryRevision++; }
+        void OnBoundaryChanged(ARPlaneBoundaryChangedEventArgs args) => RefreshBoundary();
+        void RefreshBoundary()
+        {
+            validBoundary = plane.boundary.IsCreated && plane.boundary.Length >= 3 && ARPlaneGeometry.Area(plane.boundary) > .0001f;
+            boundaryRevision++; GlobalBoundaryRevision++;
+        }
+
+        public bool HasPlacementArea(float halfExtent, float margin)
+        {
+            if (fitRevision != boundaryRevision || fitHalfExtent != halfExtent || fitMargin != margin)
+            {
+                cachedFit = ARPlaneGeometry.HasPlacementArea(plane, halfExtent, margin);
+                fitRevision = boundaryRevision; fitHalfExtent = halfExtent; fitMargin = margin;
+            }
+            return cachedFit;
         }
 
         void LateUpdate()
         {
             // forceRenderingOff is not overwritten by ARPlaneMeshVisualizer.UpdateVisibility().
-            meshRenderer.forceRenderingOff = !VisualizationEnabled || !ARPlaneGeometry.IsTrackedSurface(plane);
+            bool tracked = plane.trackingState == TrackingState.Tracking && plane.subsumedBy == null && validBoundary && ARSession.state == ARSessionState.SessionTracking;
+            if (tracked && !wasTracking) { trackingSince = Time.unscaledTime; fitRevision = -1; }
+            wasTracking = tracked;
+            bool hidden = !VisualizationEnabled || !tracked || Time.unscaledTime - trackingSince < .25f;
+            if (meshRenderer.forceRenderingOff != hidden) meshRenderer.forceRenderingOff = hidden;
             if (previousAlignment == plane.alignment) return;
             previousAlignment = plane.alignment;
-            var color = plane.alignment == PlaneAlignment.Vertical ? VerticalColor : HorizontalColor;
-            meshRenderer.GetPropertyBlock(properties);
-            properties.SetColor(GridColorId, color);
-            color.a = 0.045f;
-            properties.SetColor(FillColorId, color);
-            meshRenderer.SetPropertyBlock(properties);
+            var material = plane.alignment == PlaneAlignment.Vertical ? verticalMaterial : horizontalMaterial;
+            if (material != null) meshRenderer.sharedMaterial = material;
         }
     }
 }

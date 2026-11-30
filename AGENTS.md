@@ -43,3 +43,8 @@ This section is managed by KitWright MCP for Unity. Everything between the begin
 
 - Re-run `KitWright > Project Skills` after changing selected skills or platforms.
 <!-- /KitWright Unity managed project skills -->
+
+## Frame rate policy
+
+- Target 60 FPS on Android, including after application resume. Keep VSync disabled and ARSession.matchFrameRateRequested false so the AR provider does not override the render target.
+- Do not introduce automatic FPS caps based on smartphone model. Consider modern smartphones as well as Pocophone F1; development is not limited to Pocophone F1 performance.

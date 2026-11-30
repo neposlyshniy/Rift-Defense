@@ -29,6 +29,7 @@ namespace RiftDefense.AR
         [SerializeField] TMP_Text planeCountText;
         [SerializeField] Button finishScanningButton;
         [SerializeField] Button confirmPlacementButton;
+        [SerializeField] ARScanDiagnostics diagnostics;
         [SerializeField, Min(0.01f)] float placementHalfExtent = 0.1f;
         [SerializeField, Min(0f)] float boundaryMargin = 0.02f;
 
@@ -48,16 +49,20 @@ namespace RiftDefense.AR
         string temporaryMessage;
         float messageUntil;
         float nextPlaneCountRefresh;
+        bool supportCached;
+        int lastHorizontalCount = -1, lastVerticalCount = -1;
+        string lastStatus, lastStageTitle;
+        bool OrientationAllowsInteraction => diagnostics == null || !diagnostics.IsPhysicalPortrait;
 
         public ARSetupStage Stage { get; private set; } = ARSetupStage.Scanning;
         public int HorizontalPlaneCount { get; private set; }
         public int VerticalPlaneCount { get; private set; }
         public int SuitableHorizontalPlaneCount { get; private set; }
         public bool CanFinishScanning => Stage == ARSetupStage.Scanning &&
-            ARSession.state == ARSessionState.SessionTracking && SuitableHorizontalPlaneCount > 0;
+            OrientationAllowsInteraction && ARSession.state == ARSessionState.SessionTracking && SuitableHorizontalPlaneCount > 0;
         public bool CanConfirmPlacement => Stage == ARSetupStage.Placement && !placing &&
             ARSession.state == ARSessionState.SessionTracking && placedAnchor != null &&
-            placedAnchor.trackingState == TrackingState.Tracking && HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
+            OrientationAllowsInteraction && placedAnchor.trackingState == TrackingState.Tracking && supportCached;
 
         public ARAnchor PlacedAnchor => placedAnchor;
         public GameObject PlacedObject => placedObject;
@@ -110,19 +115,24 @@ namespace RiftDefense.AR
         {
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
             if (placedObject != null)
-                placedObject.SetActive(tracking && placedAnchor != null && placedAnchor.trackingState == TrackingState.Tracking);
+            {
+                bool visible = tracking && placedAnchor != null && placedAnchor.trackingState == TrackingState.Tracking;
+                if (placedObject.activeSelf != visible) placedObject.SetActive(visible);
+            }
 
             if (Time.unscaledTime >= nextPlaneCountRefresh)
             {
                 RefreshPlaneCounts();
-                nextPlaneCountRefresh = Time.unscaledTime + 0.2f;
+                supportCached = Stage == ARSetupStage.Placement && placedAnchor != null && tracking &&
+                    HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
+                UpdateStatus(tracking);
+                SetActiveIfChanged(finishScanningButton.gameObject, Stage == ARSetupStage.Scanning);
+                SetActiveIfChanged(confirmPlacementButton.gameObject, Stage == ARSetupStage.Placement);
+                if (finishScanningButton.interactable != CanFinishScanning) finishScanningButton.interactable = CanFinishScanning;
+                if (confirmPlacementButton.interactable != CanConfirmPlacement) confirmPlacementButton.interactable = CanConfirmPlacement;
+                nextPlaneCountRefresh = Time.unscaledTime + 0.25f;
             }
-            UpdateStatus(tracking);
-            finishScanningButton.gameObject.SetActive(Stage == ARSetupStage.Scanning);
-            confirmPlacementButton.gameObject.SetActive(Stage == ARSetupStage.Placement);
-            finishScanningButton.interactable = CanFinishScanning;
-            confirmPlacementButton.interactable = CanConfirmPlacement;
-            if (!tracking || placing || Stage != ARSetupStage.Placement) { tapCandidate = false; pendingTap = false; return; }
+            if (!tracking || !OrientationAllowsInteraction || placing || Stage != ARSetupStage.Placement) { tapCandidate = false; pendingTap = false; return; }
             ReadMouseTap();
             if (pendingTap)
             {
@@ -194,7 +204,7 @@ namespace RiftDefense.AR
 
         public void TryPlace(Vector2 screenPosition)
         {
-            if (!isActiveAndEnabled || Stage != ARSetupStage.Placement || placing || ARSession.state != ARSessionState.SessionTracking) return;
+            if (!isActiveAndEnabled || !OrientationAllowsInteraction || Stage != ARSetupStage.Placement || placing || ARSession.state != ARSessionState.SessionTracking) return;
             if (anchorManager.subsystem == null || !anchorManager.subsystem.running || !raycastManager.isActiveAndEnabled)
             {
                 ShowMessage("AR ещё запускается. Подождите и повторите касание.");
@@ -255,6 +265,8 @@ namespace RiftDefense.AR
                 var previousObject = placedObject;
                 placedAnchor = newAnchor;
                 placedObject = newObject;
+                supportCached = true;
+                nextPlaneCountRefresh = 0;
                 newAnchor = null; // Ownership passed to the current placement.
                 if (previousObject != null) Destroy(previousObject);
                 RemoveAnchor(previousAnchor);
@@ -299,6 +311,9 @@ namespace RiftDefense.AR
 
         public void ConfirmPlacement()
         {
+            if (!isActiveAndEnabled || Stage != ARSetupStage.Placement) return;
+            // Never trust a throttled UI cache for the actual confirmation action.
+            supportCached = placedAnchor != null && HasSupportingSurface(new Pose(placedAnchor.transform.position, placedAnchor.transform.rotation));
             if (!isActiveAndEnabled || !CanConfirmPlacement) return;
             ChangeStage(ARSetupStage.Confirmed);
         }
@@ -309,6 +324,7 @@ namespace RiftDefense.AR
             tapCandidate = false;
             pendingTap = false;
             messageUntil = 0f;
+            nextPlaneCountRefresh = 0;
             ARPlanePresentation.VisualizationEnabled = stage != ARSetupStage.Confirmed;
         }
 
@@ -322,9 +338,14 @@ namespace RiftDefense.AR
                 if (!ARPlaneGeometry.IsTrackedSurface(plane)) continue;
                 if (plane.alignment == PlaneAlignment.Vertical) VerticalPlaneCount++;
                 else if (plane.alignment == PlaneAlignment.HorizontalUp || plane.alignment == PlaneAlignment.HorizontalDown) HorizontalPlaneCount++;
-                if (ARPlaneGeometry.HasPlacementArea(plane, placementHalfExtent, boundaryMargin)) SuitableHorizontalPlaneCount++;
+                if (plane.alignment == PlaneAlignment.HorizontalUp &&
+                    (plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasPlacementArea(placementHalfExtent, boundaryMargin) : ARPlaneGeometry.HasPlacementArea(plane, placementHalfExtent, boundaryMargin))) SuitableHorizontalPlaneCount++;
             }
-            planeCountText.text = "Горизонтальные: " + HorizontalPlaneCount + "  |  Вертикальные: " + VerticalPlaneCount;
+            if (lastHorizontalCount != HorizontalPlaneCount || lastVerticalCount != VerticalPlaneCount)
+            {
+                planeCountText.SetText("Горизонтальные: {0:0} | Вертикальные: {1:0}", HorizontalPlaneCount, VerticalPlaneCount);
+                lastHorizontalCount = HorizontalPlaneCount; lastVerticalCount = VerticalPlaneCount;
+            }
         }
 
         bool HasSupportingSurface(Pose pose)
@@ -338,38 +359,38 @@ namespace RiftDefense.AR
 
         void UpdateStatus(bool tracking)
         {
-            stageText.text = Stage == ARSetupStage.Scanning ? "СКАНИРОВАНИЕ КОМНАТЫ" :
+            string title = Stage == ARSetupStage.Scanning ? "СКАНИРОВАНИЕ КОМНАТЫ" :
                 Stage == ARSetupStage.Placement ? "ВЫБОР МЕСТА" : "РАЗМЕЩЕНИЕ ПОДТВЕРЖДЕНО";
+            if (title != lastStageTitle) { stageText.text = title; lastStageTitle = title; }
             string message;
-            if (ARSession.state == ARSessionState.Unsupported)
-                message = "Устройство не поддерживает ARCore.";
-            else if (ARSession.state == ARSessionState.NeedsInstall || ARSession.state == ARSessionState.Installing)
-                message = "Установите или обновите Google Play Services for AR и следуйте запросам Android.";
-#if UNITY_ANDROID && !UNITY_EDITOR
-            else if (!cameraManager.permissionGranted)
-                message = "Разрешите доступ к камере. Если доступ отклонён, включите его в настройках приложения.";
-#endif
-            else if (Stage == ARSetupStage.Scanning)
+            if (Stage == ARSetupStage.Scanning)
                 message = "Медленно осмотрите комнату, направляя камеру на пол, стены и мебель";
             else if (!tracking)
-                message = "Медленно двигайте телефон: сканируйте пол, стол и стены при хорошем освещении.";
+                message = "Ожидаем восстановления отслеживания пространства";
             else if (placing)
                 message = "Закрепляем тестовый объект…";
             else if (Time.unscaledTime < messageUntil)
                 message = temporaryMessage;
             else if (placedAnchor != null && placedAnchor.trackingState != TrackingState.Tracking)
-                message = "Отслеживание потеряно. Верните камеру к ранее отсканированной поверхности.";
+                message = "Привязка объекта уточняется. Направьте камеру на место размещения";
+            else if (Stage == ARSetupStage.Confirmed && placedAnchor == null)
+                message = "Привязка потеряна. Перезапустите тест для нового размещения";
             else if (Stage == ARSetupStage.Confirmed)
                 message = "Объект закреплён. Осмотрите его со всех сторон. Поиск поверхностей продолжается в фоне.";
             else if (placedAnchor != null)
-                message = CanConfirmPlacement
+                message = supportCached
                     ? "Можно переместить куб касанием другой поверхности или подтвердить размещение."
                     : "Границы поверхности уточняются. Переместите куб внутрь сетки, чтобы подтвердить размещение.";
             else
             {
                 message = "Выберите поверхность для размещения ядра";
             }
-            if (statusText.text != message) statusText.text = message;
+            if (lastStatus != message) { statusText.text = message; lastStatus = message; }
+        }
+
+        static void SetActiveIfChanged(GameObject target, bool value)
+        {
+            if (target.activeSelf != value) target.SetActive(value);
         }
     }
 }
