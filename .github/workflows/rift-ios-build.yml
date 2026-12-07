@@ -1,0 +1,77 @@
+name: Rift Defense iOS
+run-name: Rift Defense iOS ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Local export identifier
+        required: true
+        type: string
+      sha256:
+        description: SHA256 of RiftDefense-Xcode.zip
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rift-ios
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.repository.private == true
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Download approved private export
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{64}$ ]]
+          gh release download ios-build-input -R "$GITHUB_REPOSITORY" -p RiftDefense-Xcode.zip -O export.zip
+          printf '%s  export.zip\n' "$EXPECTED_SHA" | shasum -a 256 -c -
+          mkdir xcode
+          ditto -x -k export.zip xcode
+          test -d xcode/Unity-iPhone.xcodeproj
+          chmod -R u+x xcode/Il2CppOutputProject/IL2CPP xcode/MapFileParser.sh 2>/dev/null || true
+          # Windows exports omit Unix executable bits. Only build tools need them.
+          find xcode -type f \( -name '*.sh' -o -name il2cpp -o -name bee_backend -o -name UnityLinker -o -name usymtool -o -name usymtoolarm64 -o -name MapFileParser \) -exec chmod u+x {} +
+      - name: Compile ARM64 Release without Apple credentials
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project xcode/Unity-iPhone.xcodeproj -scheme Unity-iPhone \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/out" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO | tee xcodebuild.log
+      - name: Verify and package IPA for Sideloadly
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob, plistlib, subprocess, pathlib, shutil
+          apps = glob.glob('out/Build/Products/Release-iphoneos/*.app')
+          assert len(apps) == 1, f'Expected one application: {apps}'
+          app = pathlib.Path(apps[0])
+          with open(app/'Info.plist','rb') as f: info = plistlib.load(f)
+          assert info['CFBundleIdentifier'] == 'com.riftdefense.game'
+          assert info.get('NSCameraUsageDescription')
+          orientations = info['UISupportedInterfaceOrientations']
+          assert set(orientations) == {'UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'}
+          assert 'arm64' in subprocess.check_output(['lipo','-archs',str(app/info['CFBundleExecutable'])],text=True)
+          pathlib.Path('Payload').mkdir()
+          shutil.copytree(app, pathlib.Path('Payload')/app.name, symlinks=True)
+          PY
+          ditto -c -k --keepParent Payload RiftDefense.ipa
+          shasum -a 256 RiftDefense.ipa | tee RiftDefense.ipa.sha256
+      - name: Store compiled IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: RiftDefense-iOS-${{ inputs.request_id }}
+          path: |
+            RiftDefense.ipa
+            RiftDefense.ipa.sha256
+            xcodebuild.log
+          retention-days: 1
+          if-no-files-found: error
