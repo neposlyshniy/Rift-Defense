@@ -58,3 +58,14 @@ This section is managed by KitWright MCP for Unity. Everything between the begin
 - Layer 29 is reserved for the menu model; layer 30 belongs to XR Simulation. Keep the menu camera isolated from the simulated environment.
 - Third-party provenance is in ASSETS.md. The GLB reader is editor-only; do not add a runtime GLB package for already converted models.
 - The build output stays `Builds/Android/RiftDefense-AR-Test.apk`; generated builds remain ignored by Git. Do not push to GitHub without explicit user permission.
+
+
+## iOS adaptation
+
+- Preserve both Android ARCore and iOS ARKit loaders. iOS uses Metal/ARM64/IL2CPP Release; no LiDAR requirement.
+- Native plane validity must not depend on rendering caches. Limited planes may be displayed, but placement still requires Tracking and complete footprint checks.
+- Keep 60 FPS target and VSync disabled on both platforms. Do not select camera configurations to force 60 camera FPS.
+- iOS exports to Builds/iOS/Xcode; the final native artifact must be Builds/iOS/RiftDefense.ipa. A source ZIP is never an IPA.
+- Cloud workflow commits/uploads/runs require explicit user authorization and verified free quota/no paid overage. Never create repositories, push, or use Apple credentials without authorization.
+- ARProviderDiagnostics is read-only provider telemetry. Its ARKit worldMappingStatus is available only from a real ARKit subsystem; do not simulate device measurements.
+

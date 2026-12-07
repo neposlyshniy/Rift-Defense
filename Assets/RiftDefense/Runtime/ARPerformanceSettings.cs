@@ -39,7 +39,7 @@ namespace RiftDefense.AR
             nextConfigurationCheck = Time.unscaledTime + 1f;
             if (!cameraHasFrame || cameraManager == null || cameraManager.subsystem == null || !cameraManager.subsystem.running) return;
             cameraConfigured = true;
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             // Observe only. Do not reconfigure the native camera or tracking session, including on resume.
             // The render-loop limit is independent of the provider's existing camera configuration.
             var current = cameraManager.currentConfiguration;

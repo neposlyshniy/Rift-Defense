@@ -29,13 +29,15 @@ namespace RiftDefense.Editor
         public const string ApkPath = "Builds/Android/RiftDefense-AR-Test.apk";
         public static string LastBuildResult { get; private set; } = "Not started";
 
-        public static string[] ValidateConfiguration()
+        public static string[] ValidateConfiguration(BuildTarget target = BuildTarget.Android)
         {
             var errors = new List<string>();
             ValidateGame(errors);
             if (PlayerSettings.productName != "Rift Defense" || new DirectoryInfo(Application.dataPath).Parent.Name != "Rift Defense")
                 errors.Add("This setup belongs exclusively to the Rift Defense project.");
-            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) errors.Add("Active build target must be Android.");
+            if (EditorUserBuildSettings.activeBuildTarget != target) errors.Add("Active build target must be " + target + ".");
+            if (target == BuildTarget.Android)
+            {
             if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP) errors.Add("IL2CPP is required.");
             if (PlayerSettings.Android.targetArchitectures != AndroidArchitecture.ARM64) errors.Add("Use ARM64 for this test APK.");
             if ((int)PlayerSettings.Android.minSdkVersion < 26) errors.Add("Minimum API level must be at least 26.");
@@ -46,6 +48,8 @@ namespace RiftDefense.Editor
             if (settings == null || settings.requirement != ARCoreSettings.Requirement.Required) errors.Add("ARCore must be Required.");
             var xr = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
             if (xr == null || !xr.InitManagerOnStart || xr.Manager == null || !xr.Manager.activeLoaders.Any(x => x != null && x.GetType().Name == "ARCoreLoader")) errors.Add("Android ARCore loader must initialize at startup.");
+            }
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.AutoRotation || !PlayerSettings.allowedAutorotateToLandscapeLeft || !PlayerSettings.allowedAutorotateToLandscapeRight || PlayerSettings.allowedAutorotateToPortrait || PlayerSettings.allowedAutorotateToPortraitUpsideDown) errors.Add("Use autorotation restricted to both landscape orientations.");
             var scenes = EditorBuildSettings.scenes.Where(x => x.enabled).ToArray();
             if (scenes.Length != 1 || scenes[0].path != ScenePath) errors.Add("Only the AR test scene should be enabled for this milestone.");
             var scene = SceneManager.GetActiveScene();
@@ -92,7 +96,7 @@ namespace RiftDefense.Editor
                 if (prefab.GetComponent<ARPlanePresentation>() == null) errors.Add("Missing alignment/visibility presentation on plane prefab.");
                 if (prefab.GetComponents<MonoBehaviour>().Any(x => x != null && x.GetType().Name == "ARFeatheredPlaneMeshVisualizer")) errors.Add("Legacy center-vertex feathering is incompatible with the AR Foundation 6.5 boundary mesh.");
                 var visualizer = prefab.GetComponent<ARPlaneMeshVisualizer>();
-                if (visualizer != null && (!visualizer.hideSubsumed || visualizer.trackingStateVisibilityThreshold != TrackingState.Tracking)) errors.Add("Hide subsumed and non-tracking plane meshes.");
+                if (visualizer != null && (!visualizer.hideSubsumed || visualizer.trackingStateVisibilityThreshold != TrackingState.Limited)) errors.Add("Show native Limited/Tracking planes while scanning; hide subsumed planes.");
             }
             if (camera != null)
             {

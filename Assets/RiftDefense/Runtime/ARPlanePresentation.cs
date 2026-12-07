@@ -44,9 +44,10 @@ namespace RiftDefense.AR
 
         public bool HasPlacementArea(float halfExtent, float margin)
         {
+            if (!ARPlaneGeometry.IsHorizontalPlacementSurface(plane)) return false;
             if (fitRevision != boundaryRevision || fitHalfExtent != halfExtent || fitMargin != margin)
             {
-                cachedFit = ARPlaneGeometry.HasPlacementArea(plane, halfExtent, margin);
+                cachedFit = ARPlaneGeometry.HasFootprintArea(plane.boundary, halfExtent, margin);
                 fitRevision = boundaryRevision; fitHalfExtent = halfExtent; fitMargin = margin;
             }
             return cachedFit;
@@ -55,7 +56,8 @@ namespace RiftDefense.AR
         void LateUpdate()
         {
             // forceRenderingOff is not overwritten by ARPlaneMeshVisualizer.UpdateVisibility().
-            bool tracked = plane.trackingState == TrackingState.Tracking && plane.subsumedBy == null && validBoundary && ARSession.state == ARSessionState.SessionTracking;
+            // Limited planes still convey real observations during scanning. Only placement requires Tracking.
+            bool tracked = plane.trackingState != TrackingState.None && plane.subsumedBy == null && validBoundary && ARSession.state == ARSessionState.SessionTracking;
             if (tracked && !wasTracking) { trackingSince = Time.unscaledTime; fitRevision = -1; }
             wasTracking = tracked;
             bool hidden = !VisualizationEnabled || !tracked || Time.unscaledTime - trackingSince < .25f;

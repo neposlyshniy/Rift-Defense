@@ -99,8 +99,10 @@ namespace RiftDefense.AR
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
             motion.Update(tracking, trackedCamera.transform.position, trackedCamera.transform.rotation, Time.unscaledTime);
             bool permissionMissing = false;
-#if UNITY_ANDROID && !UNITY_EDITOR
-            permissionMissing = !cameraManager.permissionGranted;
+#if UNITY_IOS && !UNITY_EDITOR
+            permissionMissing = !Application.HasUserAuthorization(UserAuthorization.WebCam);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            permissionMissing = !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera);
 #endif
             RawWarning = ARDiagnosticPolicy.Evaluate(new ARDiagnosticSample
             {

@@ -65,9 +65,17 @@ namespace RiftDefense.AR
             ARWarningCode.Stationary => "Медленно перемещайтесь, показывая поверхности с разных ракурсов",
             ARWarningCode.CameraUnavailable => "Камера недоступна. Вернитесь в приложение и закройте другие приложения камеры",
             ARWarningCode.Permission => "Разрешите доступ к камере в настройках приложения",
-            ARWarningCode.Installing => "Установите или обновите Google Play Services for AR",
-            ARWarningCode.Unsupported => "Устройство не поддерживает ARCore", _ => ""
+            ARWarningCode.Installing => InstallationMessage,
+            ARWarningCode.Unsupported => UnsupportedMessage, _ => ""
         };
+
+#if UNITY_IOS
+        const string InstallationMessage = "ARKit недоступен. Проверьте поддержку устройства и версию iOS";
+        const string UnsupportedMessage = "Устройство не поддерживает требуемый режим ARKit";
+#else
+        const string InstallationMessage = "Установите или обновите Google Play Services for AR";
+        const string UnsupportedMessage = "Устройство не поддерживает ARCore";
+#endif
 
         public static bool IsPhysicalPortrait(Vector3 rawGravity)
         {

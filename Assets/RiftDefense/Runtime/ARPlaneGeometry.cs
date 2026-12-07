@@ -13,9 +13,12 @@ namespace RiftDefense.AR
 
         public static bool IsTrackedSurface(ARPlane plane)
         {
-            if (plane == null || plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking || !plane.boundary.IsCreated || plane.boundary.Length < 3) return false;
-            return plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasValidBoundary : Area(plane.boundary) > .0001f;
+            // Placement must depend on native data, never on a renderer's cached visibility.
+            return IsObservedSurface(plane) && plane.trackingState == TrackingState.Tracking;
         }
+
+        public static bool IsObservedSurface(ARPlane plane) => plane != null && plane.subsumedBy == null &&
+            plane.trackingState != TrackingState.None && Area(plane.boundary) > .0001f;
 
         public static bool IsHorizontalPlacementSurface(ARPlane plane) => IsTrackedSurface(plane) &&
             plane.alignment == PlaneAlignment.HorizontalUp;

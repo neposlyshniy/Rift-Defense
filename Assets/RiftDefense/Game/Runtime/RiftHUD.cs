@@ -18,6 +18,10 @@ namespace RiftDefense.Game
         public bool FireHeld {get;set;}
         public void Initialize(RiftGame game)
         {
+            var version=transform.Find("Safe Area/Main menu/Version");
+            if(version!=null&&version.TryGetComponent<TMP_Text>(out var label))
+                label.text="AR / "+Application.version+"   ·   "+(Application.platform==RuntimePlatform.IPhonePlayer?"iOS":"ANDROID");
+            if(Application.platform==RuntimePlatform.IPhonePlayer)quit.gameObject.SetActive(false);
             this.game=game;Bind(start,game.StartGame);Bind(settingsMenu,game.OpenSettings);Bind(quit,game.Quit);
             Bind(resume,game.Resume);Bind(settingsPause,game.OpenSettings);Bind(menuPause,game.ReturnToMenu);
             Bind(restart,game.StartGame);Bind(menuResult,game.ReturnToMenu);Bind(backSettings,game.CloseSettings);Bind(pauseGame,game.Pause);

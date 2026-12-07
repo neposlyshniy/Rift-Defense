@@ -380,7 +380,7 @@ namespace RiftDefense.AR
             SuitableHorizontalPlaneCount = 0;
             foreach (var plane in planeManager.trackables)
             {
-                if (!ARPlaneGeometry.IsTrackedSurface(plane)) continue;
+                if (!ARPlaneGeometry.IsObservedSurface(plane)) continue;
                 if (plane.alignment == PlaneAlignment.Vertical) VerticalPlaneCount++;
                 else if (plane.alignment == PlaneAlignment.HorizontalUp || plane.alignment == PlaneAlignment.HorizontalDown) HorizontalPlaneCount++;
                 if (plane.alignment == PlaneAlignment.HorizontalUp &&
