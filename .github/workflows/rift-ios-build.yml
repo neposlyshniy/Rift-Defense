@@ -94,3 +94,4 @@ jobs:
             xcodebuild.log
           retention-days: 1
           if-no-files-found: error
+
