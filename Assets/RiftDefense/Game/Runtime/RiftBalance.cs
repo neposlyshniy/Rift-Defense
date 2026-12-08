@@ -27,8 +27,8 @@ namespace RiftDefense.Game
     {
         public float coreHealth=600, coreHalfExtent=.12f, turretHalfExtent=.105f, boundaryMargin=.02f;
         public float coreBodyHeight=.29f,turretBodyHeight=.24f;
-        public int startingEnergy=90, maxActiveEnemies=16, magazine=14;
-        public float playerDamage=30, shotInterval=.18f, reloadSeconds=1.6f, spawnInterval=1.05f;
+        public int startingEnergy=90, maxActiveEnemies=16, magazine=20;
+        public float playerDamage=30, shotInterval=.18f, reloadSeconds=1.2f, spawnInterval=1.05f;
         public float upgradeDamage=.25f,upgradeCostBase=.8f,upgradeCostStep=.25f,repairCostFraction=.65f;
         public float scoutSurge=1.35f,assaultStrafe=.12f,bossEnrageSpeed=1.35f,bossEnrageCadence=.6f;
         public float portalMinCoreDistance=1.65f,portalMinCameraDistance=.9f,portalMinSeparation=.9f;
@@ -45,3 +45,4 @@ namespace RiftDefense.Game
         public float LevelMultiplier(int level)=>1f+upgradeDamage*(level-1);
     }
 }
+

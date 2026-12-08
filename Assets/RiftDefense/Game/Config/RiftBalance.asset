@@ -20,10 +20,10 @@ MonoBehaviour:
   turretBodyHeight: 0.24
   startingEnergy: 90
   maxActiveEnemies: 16
-  magazine: 14
+  magazine: 20
   playerDamage: 30
   shotInterval: 0.18
-  reloadSeconds: 1.6
+  reloadSeconds: 1.2
   spawnInterval: 1.05
   upgradeDamage: 0.25
   upgradeCostBase: 0.8

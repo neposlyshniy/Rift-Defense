@@ -11,8 +11,10 @@ namespace RiftDefense.Game
         public static float Music {get;private set;}=.35f;
         public static float Effects {get;private set;}=.8f;
         public static int Quality {get;private set;}
+        public static RiftDifficulty Difficulty {get;private set;}=RiftDifficulty.Normal;
+        public static void SelectDifficulty(RiftDifficulty value){Difficulty=(RiftDifficulty)Mathf.Clamp((int)value,0,2);PlayerPrefs.SetInt("rift.difficulty",(int)Difficulty);PlayerPrefs.Save();}
         public static void PreviewVolume(float music,float effects){Music=Mathf.Clamp01(music);Effects=Mathf.Clamp01(effects);}
-        public static void Load(){Master=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.master",.8f));Diagnostics=PlayerPrefs.GetInt("rift.diagnostics",0)==1;Music=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.music",.35f));Effects=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.sfx",.8f));Quality=Mathf.Clamp(PlayerPrefs.GetInt("rift.quality",0),0,2);Apply();}
+        public static void Load(){Difficulty=(RiftDifficulty)Mathf.Clamp(PlayerPrefs.GetInt("rift.difficulty",1),0,2);Master=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.master",.8f));Diagnostics=PlayerPrefs.GetInt("rift.diagnostics",0)==1;Music=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.music",.35f));Effects=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.sfx",.8f));Quality=Mathf.Clamp(PlayerPrefs.GetInt("rift.quality",0),0,2);Apply();}
         public static void Save(float music,float effects,int quality)
         {
             Music=Mathf.Clamp01(music);Effects=Mathf.Clamp01(effects);Quality=Mathf.Clamp(quality,0,2);
@@ -31,3 +33,4 @@ namespace RiftDefense.Game
         }
     }
 }
+

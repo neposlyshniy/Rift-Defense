@@ -18,13 +18,13 @@ namespace RiftDefense.Game
    var humObj=new GameObject("Core emitter");humObj.transform.SetParent(root.transform,false);hum=humObj.AddComponent<AudioSource>();hum.volume=.018f;hum.loop=true;hum.playOnAwake=false;hum.spatialBlend=1;hum.minDistance=.3f;hum.maxDistance=5;hum.rolloffMode=AudioRolloffMode.Linear;hum.dopplerLevel=0;hum.clip=game.Catalog.coreHum;hum.outputAudioMixerGroup=game.Catalog.effectsGroup;
    SetMusic(false);
   }
-  public void Play(AudioClip clip,Vector3 position,float volume=1,bool spatial=true)
+  public void Play(AudioClip clip,Vector3 position,float volume=1,bool spatial=true,float pitch=1)
   {
    if(clip==null||voices==null)return;
    if(lastPlayed.TryGetValue(clip,out var last)&&Time.unscaledTime-last<.055f){SuppressedSounds++;return;}lastPlayed[clip]=Time.unscaledTime;
    AudioSource source=null;for(int i=0;i<voices.Length;i++){var s=voices[(nextVoice+i)%voices.Length];if(!s.isPlaying){source=s;break;}}
    if(source==null){SuppressedSounds++;return;}nextVoice=(nextVoice+1)%voices.Length;
-   source.transform.position=position;source.spatialBlend=spatial?1:0;source.pitch=1;source.volume=Mathf.Clamp01(volume);source.clip=clip;UpdateEffectsBus(source.volume,true);source.Play();PlayedSounds++;
+   source.transform.position=position;source.spatialBlend=spatial?1:0;source.pitch=Mathf.Clamp(pitch,.5f,2);source.volume=Mathf.Clamp01(volume);source.clip=clip;UpdateEffectsBus(source.volume,true);source.Play();PlayedSounds++;
   }
   public void UI(){if(Time.unscaledTime-lastClick<.065f)return;lastClick=Time.unscaledTime;Play(game.Catalog.uiClick,Vector3.zero,.36f,false);}
   public void SetMusic(bool battle){SwitchMusic(battle?game.Catalog.preparationMusic:game.Catalog.menuMusic);}
@@ -37,7 +37,7 @@ namespace RiftDefense.Game
   {
    if(game==null||music==null)return;
    var phase=game.Phase;
-   if(phase==RiftPhase.Menu||phase==RiftPhase.Settings&&!game.SessionVisible)SwitchMusic(game.Catalog.menuMusic);
+   if(phase==RiftPhase.Menu||phase==RiftPhase.Difficulty||phase==RiftPhase.Settings&&!game.SessionVisible)SwitchMusic(game.Catalog.menuMusic);
    else if(phase==RiftPhase.ARSetup||phase==RiftPhase.Preparation)SwitchMusic(game.Catalog.preparationMusic);
    else if(phase==RiftPhase.Wave)SwitchMusic(game.Wave==5?game.Catalog.bossMusic:game.Catalog.battleMusic);
    if(desired!=null&&crossfade>=1&&music[activeMusic].isPlaying&&music[activeMusic].time>=desired.length-1.6f)SwitchMusic(desired,true);
@@ -67,3 +67,4 @@ namespace RiftDefense.Game
   public void StopWorld(){if(voices!=null)foreach(var s in voices)s.Stop();SetHum(false);lastPlayed.Clear();lastClick=-1;fxGain=1;lastFxDb=float.NaN;}
  }
 }
+
