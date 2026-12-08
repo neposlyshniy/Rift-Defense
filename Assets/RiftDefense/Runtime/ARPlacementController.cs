@@ -12,7 +12,7 @@ using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 namespace RiftDefense.AR
 {
-    public enum ARSetupStage { Scanning, Placement, Confirmed }
+    public enum ARSetupStage { Placement, Confirmed }
 
     /// <summary>Room scan, bounded preview placement and confirmation. Anchors remain session-local.</summary>
     [DisallowMultipleComponent]
@@ -27,7 +27,6 @@ namespace RiftDefense.AR
         [SerializeField] TMP_Text statusText;
         [SerializeField] TMP_Text stageText;
         [SerializeField] TMP_Text planeCountText;
-        [SerializeField] Button finishScanningButton;
         [SerializeField] Button confirmPlacementButton;
         [SerializeField] ARScanDiagnostics diagnostics;
         [SerializeField, Min(0.01f)] float placementHalfExtent = 0.1f;
@@ -59,14 +58,13 @@ namespace RiftDefense.AR
         public float PreviewScale=>previewScale;
         float CurrentHalfExtent=>placementHalfExtent*previewScale;
         Pose PreviewPose=>new Pose(placedAnchor.transform.position,placedObject!=null?placedObject.transform.rotation:placedAnchor.transform.rotation);
-        bool OrientationAllowsInteraction => diagnostics == null || !diagnostics.IsPhysicalPortrait;
+        public bool InteractionEnabled {get;set;}=true;
+        bool OrientationAllowsInteraction => InteractionEnabled && (diagnostics == null || !diagnostics.IsPhysicalPortrait);
 
-        public ARSetupStage Stage { get; private set; } = ARSetupStage.Scanning;
+        public ARSetupStage Stage { get; private set; } = ARSetupStage.Placement;
         public int HorizontalPlaneCount { get; private set; }
         public int VerticalPlaneCount { get; private set; }
         public int SuitableHorizontalPlaneCount { get; private set; }
-        public bool CanFinishScanning => Stage == ARSetupStage.Scanning &&
-            OrientationAllowsInteraction && ARSession.state == ARSessionState.SessionTracking && SuitableHorizontalPlaneCount > 0;
         public bool CanConfirmPlacement => Stage == ARSetupStage.Placement && !placing &&
             ARSession.state == ARSessionState.SessionTracking && placedAnchor != null &&
             OrientationAllowsInteraction && placedAnchor.trackingState == TrackingState.Tracking && supportCached;
@@ -77,7 +75,7 @@ namespace RiftDefense.AR
 
         void Awake()
         {
-            Stage = ARSetupStage.Scanning;
+            Stage = ARSetupStage.Placement;
             ARPlanePresentation.VisualizationEnabled = true;
         }
 
@@ -86,7 +84,7 @@ namespace RiftDefense.AR
             lifetime++;
             if (planeManager == null || raycastManager == null || anchorManager == null ||
                 cameraManager == null || arCamera == null || testObjectPrefab == null || statusText == null ||
-                stageText == null || planeCountText == null || finishScanningButton == null || confirmPlacementButton == null)
+                stageText == null || planeCountText == null || confirmPlacementButton == null)
             {
                 Debug.LogError("Rift Defense: AR placement references are incomplete.", this);
                 enabled = false;
@@ -97,7 +95,6 @@ namespace RiftDefense.AR
             Touch.onFingerDown += OnFingerDown;
             Touch.onFingerMove += OnFingerMove;
             Touch.onFingerUp += OnFingerUp;
-            finishScanningButton.onClick.AddListener(CompleteScanning);
             confirmPlacementButton.onClick.AddListener(ConfirmPlacement);
             RefreshPlaneCounts();
         }
@@ -112,7 +109,6 @@ namespace RiftDefense.AR
             Touch.onFingerDown -= OnFingerDown;
             Touch.onFingerMove -= OnFingerMove;
             Touch.onFingerUp -= OnFingerUp;
-            if (finishScanningButton != null) finishScanningButton.onClick.RemoveListener(CompleteScanning);
             if (confirmPlacementButton != null) confirmPlacementButton.onClick.RemoveListener(ConfirmPlacement);
             if (placedObject != null) placedObject.SetActive(false);
             if (ownsEnhancedTouch) { EnhancedTouchSupport.Disable(); ownsEnhancedTouch = false; }
@@ -131,12 +127,11 @@ namespace RiftDefense.AR
             if (Time.unscaledTime >= nextPlaneCountRefresh)
             {
                 RefreshPlaneCounts();
+                UpdateSurfaceFocus();
                 supportCached = Stage == ARSetupStage.Placement && placedAnchor != null && tracking &&
                     HasSupportingSurface(PreviewPose);
                 UpdateStatus(tracking);
-                SetActiveIfChanged(finishScanningButton.gameObject, Stage == ARSetupStage.Scanning);
                 SetActiveIfChanged(confirmPlacementButton.gameObject, Stage == ARSetupStage.Placement);
-                if (finishScanningButton.interactable != CanFinishScanning) finishScanningButton.interactable = CanFinishScanning;
                 if (confirmPlacementButton.interactable != CanConfirmPlacement) confirmPlacementButton.interactable = CanConfirmPlacement;
                 nextPlaneCountRefresh = Time.unscaledTime + 0.25f;
             }
@@ -237,6 +232,7 @@ namespace RiftDefense.AR
                         ShowMessage("Ядро должно целиком помещаться внутри сетки. Выберите точку дальше от края поверхности.");
                         return;
                     }
+                    ARPlanePresentation.Focus(plane,pose.position);
                     PlaceAsync(pose);
                     return;
                 }
@@ -316,21 +312,15 @@ namespace RiftDefense.AR
             messageUntil = Time.unscaledTime + 4f;
         }
 
-        public void CompleteScanning()
-        {
-            if (!isActiveAndEnabled || Stage != ARSetupStage.Scanning) return;
-            RefreshPlaneCounts();
-            if (!CanFinishScanning) return;
-            ChangeStage(ARSetupStage.Placement);
-        }
-
         public void SetFootprint(float halfExtent,float minScale=.7f,float maxScale=1.4f){placementHalfExtent=halfExtent;minimumPreviewScale=minScale;maximumPreviewScale=maxScale;nextPlaneCountRefresh=0;}
 
         public void ResetPlacement()
         {
+            InteractionEnabled=true;
             lifetime++;placing=false;fingerId=-1;tapCandidate=pendingTap=false;twoFingerGesture=false;
             if(placedObject!=null)Destroy(placedObject);RemoveAnchor(placedAnchor);placedObject=null;placedAnchor=null;
-            previewScale=1;previewYaw=0;yawInitialized=false;supportCached=false;ChangeStage(ARSetupStage.Scanning);
+            ARPlanePresentation.Focus(null,Vector3.zero);
+            previewScale=1;previewYaw=0;yawInitialized=false;supportCached=false;ChangeStage(ARSetupStage.Placement);
         }
 
         public bool AdjustPreview(float yawDelta,float scaleMultiplier)
@@ -373,6 +363,14 @@ namespace RiftDefense.AR
             ARPlanePresentation.VisualizationEnabled = stage != ARSetupStage.Confirmed;
         }
 
+        void UpdateSurfaceFocus()
+        {
+            if(Stage != ARSetupStage.Placement||placedAnchor!=null)return;
+            hits.Clear();
+            if(raycastManager.Raycast(new Vector2(Screen.width*.5f,Screen.height*.5f),hits,TrackableType.PlaneWithinPolygon)&&hits.Count>0)
+            {var hit=hits[0];var plane=planeManager.GetPlane(hit.trackableId);if(ARPlaneGeometry.IsObservedSurface(plane))ARPlanePresentation.Focus(plane,hit.pose.position);}
+        }
+
         void RefreshPlaneCounts()
         {
             HorizontalPlaneCount = 0;
@@ -386,9 +384,10 @@ namespace RiftDefense.AR
                 if (plane.alignment == PlaneAlignment.HorizontalUp &&
                     (plane.TryGetComponent<ARPlanePresentation>(out var view) ? view.HasPlacementArea(CurrentHalfExtent, boundaryMargin) : ARPlaneGeometry.HasPlacementArea(plane, CurrentHalfExtent, boundaryMargin))) SuitableHorizontalPlaneCount++;
             }
+            if(planeCountText.gameObject.activeSelf!=RiftDefense.Game.RiftSettings.Diagnostics)planeCountText.gameObject.SetActive(RiftDefense.Game.RiftSettings.Diagnostics);
             if (lastHorizontalCount != HorizontalPlaneCount || lastVerticalCount != VerticalPlaneCount)
             {
-                planeCountText.SetText("Горизонтальные: {0:0} | Вертикальные: {1:0}", HorizontalPlaneCount, VerticalPlaneCount);
+                planeCountText.SetText("H {0:0}   /   V {1:0}", HorizontalPlaneCount, VerticalPlaneCount);
                 lastHorizontalCount = HorizontalPlaneCount; lastVerticalCount = VerticalPlaneCount;
             }
         }
@@ -398,19 +397,16 @@ namespace RiftDefense.AR
             // Re-evaluate current polygons, including a replacement plane after subsumption.
             // Do not move or reparent an existing anchor when planes merge or refine their boundary.
             foreach (var plane in planeManager.trackables)
-                if (ARPlaneGeometry.FitsOnSurface(plane, pose, CurrentHalfExtent, boundaryMargin)) return true;
+                if (ARPlaneGeometry.FitsOnSurface(plane, pose, CurrentHalfExtent, boundaryMargin)){ARPlanePresentation.Focus(plane,pose.position);return true;}
             return false;
         }
 
         void UpdateStatus(bool tracking)
         {
-            string title = Stage == ARSetupStage.Scanning ? "СКАНИРОВАНИЕ КОМНАТЫ" :
-                Stage == ARSetupStage.Placement ? "ВЫБОР МЕСТА" : "РАЗМЕЩЕНИЕ ПОДТВЕРЖДЕНО";
+            string title = Stage == ARSetupStage.Placement ? "РАЗМЕЩЕНИЕ ЯДРА" : "ЯДРО ЗАКРЕПЛЕНО";
             if (title != lastStageTitle) { stageText.text = title; lastStageTitle = title; }
             string message;
-            if (Stage == ARSetupStage.Scanning)
-                message = "Медленно осмотрите комнату, направляя камеру на пол, стены и мебель";
-            else if (!tracking)
+            if (!tracking)
                 message = "Ожидаем восстановления отслеживания пространства";
             else if (placing)
                 message = "Закрепляем ядро…";
@@ -428,7 +424,7 @@ namespace RiftDefense.AR
                     : "Границы поверхности уточняются. Переместите ядро внутрь сетки, чтобы подтвердить размещение.";
             else
             {
-                message = "Выберите поверхность для размещения ядра";
+                message = SuitableHorizontalPlaneCount > 0 ? "Коснитесь пола или стола, чтобы разместить ядро" : "Наведите камеру на стол или пол";
             }
             if (lastStatus != message) { statusText.text = message; lastStatus = message; }
         }

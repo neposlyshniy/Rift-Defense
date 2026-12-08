@@ -1,0 +1,33 @@
+Rift Defense 0.5.0 — third-party audio
+
+Menu: Out There — yd, CC0 1.0
+https://opengameart.org/content/space-music-out-there
+https://opengameart.org/sites/default/files/OutThere_0.ogg
+
+Preparation: Space / Scifi Ambient — Ted Kerr (Wolfgang_), CC BY 3.0
+https://opengameart.org/content/space-scifi-ambient
+https://opengameart.org/sites/default/files/scifiambient.wav
+https://creativecommons.org/licenses/by/3.0/
+Used with attribution. Imported with Vorbis compression and mixed/crossfaded for the game; composition unchanged.
+
+Combat: Space Battle — MintoDog, CC0 1.0
+https://opengameart.org/content/space-battle
+https://opengameart.org/sites/default/files/space_battle_bpm130_0.ogg
+
+Boss: Boss Battle — Alex McCulloch (Pro Sensory), CC0 1.0
+https://opengameart.org/content/boss-battle-3
+https://opengameart.org/sites/default/files/Boss%20Space%20Battle.wav
+
+Interface Sounds — Kenney.nl, CC0 1.0
+https://kenney.nl/assets/interface-sounds
+https://opengameart.org/content/interface-sounds
+https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip
+
+Sci-fi Sounds — Kenney.nl, CC0 1.0
+https://kenney.nl/assets/sci-fi-sounds
+https://opengameart.org/content/sci-fi-sounds
+https://opengameart.org/sites/default/files/sci-fi_sounds.zip
+
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+Selected files and mappings are documented in ASSETS.md and RiftAudio050.cs.
+No generated melodies are referenced by the 0.5.0 catalog.

@@ -20,6 +20,9 @@ namespace RiftDefense.AR
         bool ownsSensor, hadTracking, accelerationInitialized;
         Vector3 filteredAcceleration;
         float nextSample, fpsTime, worstFrame;
+        float lastCameraFrame = -10;
+        void OnCameraFrame(ARCameraFrameEventArgs args) { lastCameraFrame=Time.unscaledTime; }
+        void OnApplicationPause(bool paused) { lastCameraFrame=-10; nextSample=0; }
         int frames;
         ARWarningCode lastDisplayed = (ARWarningCode)(-1);
         public ARWarningCode DisplayedWarning { get; private set; }
@@ -35,6 +38,7 @@ namespace RiftDefense.AR
         {
             if (placement == null || trackedCamera == null || cameraManager == null || warningText == null || warningPanel == null || fpsText == null)
             { Debug.LogError("Rift Defense: diagnostic references incomplete.", this); enabled = false; return; }
+            cameraManager.frameReceived += OnCameraFrame;
             AcquireSensor();
             InputSystem.onDeviceChange += OnDeviceChange;
             nextSample = 0;
@@ -42,6 +46,7 @@ namespace RiftDefense.AR
 
         void OnDisable()
         {
+            if(cameraManager!=null)cameraManager.frameReceived-=OnCameraFrame;
             InputSystem.onDeviceChange -= OnDeviceChange;
             if (ownsSensor && enabledSensor != null && enabledSensor.added) InputSystem.DisableDevice(enabledSensor);
             enabledSensor = null; ownsSensor = false;
@@ -76,12 +81,13 @@ namespace RiftDefense.AR
 
         void Update()
         {
+            if(fpsText.gameObject.activeSelf!=RiftDefense.Game.RiftSettings.Diagnostics)fpsText.gameObject.SetActive(RiftDefense.Game.RiftSettings.Diagnostics);
             float dt = Time.unscaledDeltaTime;
             frames++; fpsTime += dt; worstFrame = Mathf.Max(worstFrame, dt);
             if (fpsTime >= .75f)
             {
                 MeasuredFPS = frames / fpsTime; WorstFrameMilliseconds = worstFrame * 1000f;
-                fpsText.SetText("FPS: {0:1} | пик: {1:0} мс", MeasuredFPS, WorstFrameMilliseconds);
+                fpsText.SetText("FPS {0:0} | кадр {1:1} мс | пик {2:0}", MeasuredFPS, 1000f/Mathf.Max(1,MeasuredFPS), WorstFrameMilliseconds);
                 frames = 0; fpsTime = worstFrame = 0;
             }
             if (Time.unscaledTime < nextSample) return;
@@ -100,15 +106,15 @@ namespace RiftDefense.AR
             motion.Update(tracking, trackedCamera.transform.position, trackedCamera.transform.rotation, Time.unscaledTime);
             bool permissionMissing = false;
 #if UNITY_IOS && !UNITY_EDITOR
-            permissionMissing = !Application.HasUserAuthorization(UserAuthorization.WebCam);
+            permissionMissing = ARCameraPermission.IsMissing(ARCameraPermission.NativeStatus, cameraManager.permissionGranted, Time.unscaledTime-lastCameraFrame<2f);
 #elif UNITY_ANDROID && !UNITY_EDITOR
-            permissionMissing = !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera);
+            permissionMissing = ARCameraPermission.IsMissing(UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)?3:2,cameraManager.permissionGranted,Time.unscaledTime-lastCameraFrame<2f);
 #endif
             RawWarning = ARDiagnosticPolicy.Evaluate(new ARDiagnosticSample
             {
                 state = ARSession.state, reason = ARSession.notTrackingReason,
                 portrait = IsPhysicalPortrait, permissionMissing = permissionMissing, hadTracking = hadTracking,
-                scanning = placement.Stage == ARSetupStage.Scanning, suitableHorizontal = placement.SuitableHorizontalPlaneCount,
+                scanning = placement.Stage == ARSetupStage.Placement && placement.PlacedObject==null, suitableHorizontal = placement.SuitableHorizontalPlaneCount,
                 stationary = motion.Stationary, fastMotion = motion.Fast
             });
             hadTracking |= tracking;

@@ -470,7 +470,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &3710965344510758719
 Transform:
   m_ObjectHideFlags: 0
@@ -481,7 +481,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0.18200001, z: 0}
-  m_LocalScale: {x: 0.33, y: 0.014, z: 0.002}
+  m_LocalScale: {x: 0.23760001, y: 0.0077000004, z: 0.002}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 4064635595031313420}

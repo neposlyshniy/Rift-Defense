@@ -20,9 +20,16 @@ Shader "Rift Defense/Portal"
             V vert(A i){V o;o.positionCS=TransformObjectToHClip(i.positionOS.xyz);o.uv=i.uv*2-1;return o;}
             half4 frag(V i):SV_Target
             {
-                float r=length(i.uv);clip(.99-r);float swirl=sin(r*28-_Time.y*3+atan2(i.uv.y,i.uv.x)*3);
-                half glow=.4+.25*swirl+.35*smoothstep(.65,1,r);
-                return half4(_BaseColor.rgb*glow,_BaseColor.a*(.3+.7*r)*(1-smoothstep(.85,1,r)));
+                float2 p=i.uv; p.x*=1.22;
+                float angle=atan2(p.y,p.x);
+                float distortion=sin(angle*7+_Time.y*.7)*.035+sin(angle*13-_Time.y*1.1)*.025;
+                float r=length(p)+distortion;clip(.98-r);
+                float rim=exp(-abs(r-.79)*29)+.5*exp(-abs(r-.91)*50);
+                float field=sin(p.x*19+sin(p.y*11+_Time.y)*2-_Time.y*.8)*sin(p.y*15-p.x*7+_Time.y*.6);
+                float threads=pow(saturate(field),7)*(1-smoothstep(.55,.9,r));
+                float heart=.08+.12*(1-r)+threads*.45;
+                half3 rgb=_BaseColor.rgb*(heart+rim*1.6)+half3(.24,.62,1)*rim*.28;
+                return half4(rgb,_BaseColor.a*saturate(.18+rim*.65+threads*.6)*(1-smoothstep(.95,.98,r)));
             }
             ENDHLSL
         }

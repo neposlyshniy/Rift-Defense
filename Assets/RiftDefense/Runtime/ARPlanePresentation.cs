@@ -14,6 +14,10 @@ namespace RiftDefense.AR
         public static readonly Color VerticalColor = new(0.72f, 0.38f, 1f, 0.55f);
         [SerializeField] Material horizontalMaterial;
         [SerializeField] Material verticalMaterial;
+        public static ARPlane SelectedPlane {get;private set;}
+        static Vector3 focusPoint;
+        MaterialPropertyBlock presentation;
+        public static void Focus(ARPlane value,Vector3 point){SelectedPlane=value;focusPoint=point;}
         ARPlane plane;
         MeshRenderer meshRenderer;
         PlaneAlignment previousAlignment = PlaneAlignment.None;
@@ -25,10 +29,11 @@ namespace RiftDefense.AR
         public static int GlobalBoundaryRevision { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetVisibility() { VisualizationEnabled = true; GlobalBoundaryRevision = 0; }
+        static void ResetVisibility() { VisualizationEnabled = true; GlobalBoundaryRevision = 0; SelectedPlane=null; }
 
         void Awake()
         {
+            presentation=new MaterialPropertyBlock();
             plane = GetComponent<ARPlane>();
             meshRenderer = GetComponent<MeshRenderer>();
         }
@@ -60,8 +65,10 @@ namespace RiftDefense.AR
             bool tracked = plane.trackingState != TrackingState.None && plane.subsumedBy == null && validBoundary && ARSession.state == ARSessionState.SessionTracking;
             if (tracked && !wasTracking) { trackingSince = Time.unscaledTime; fitRevision = -1; }
             wasTracking = tracked;
-            bool hidden = !VisualizationEnabled || !tracked || Time.unscaledTime - trackingSince < .25f;
+            if(SelectedPlane!=null&&SelectedPlane.subsumedBy!=null)SelectedPlane=SelectedPlane.subsumedBy;
+            bool hidden = SelectedPlane!=plane || !VisualizationEnabled || !tracked || Time.unscaledTime - trackingSince < .25f;
             if (meshRenderer.forceRenderingOff != hidden) meshRenderer.forceRenderingOff = hidden;
+            if(!hidden){var local=plane.transform.InverseTransformPoint(focusPoint);presentation.SetVector("_FocusPosition",new Vector4(local.x,local.z,0,0));presentation.SetFloat("_FocusRadius",.85f);meshRenderer.SetPropertyBlock(presentation);}
             if (previousAlignment == plane.alignment) return;
             previousAlignment = plane.alignment;
             var material = plane.alignment == PlaneAlignment.Vertical ? verticalMaterial : horizontalMaterial;

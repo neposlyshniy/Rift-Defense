@@ -65,3 +65,48 @@
 Музыка меню `Menu ambient.wav`, музыка игры `Defense pulse.wav`, короткие сигналы `Interface`, `Wave start`, `Wave complete`, `Victory`, `Defeat` синтезированы собственным редакторным генератором. Это простые оригинальные электронные петли и сигналы, а не сторонние музыкальные треки. Чужие мелодии/записи для них не использовались.
 
 Все необходимые выбранные ассеты включены в проект. Ручное скачивание для запуска и сборки не требуется. Прямые старые ZIP-ссылки Kenney перенаправляли на страницу набора, а официальный механизм загрузки не предоставил архив автоматическому клиенту; поэтому использованы открытые зеркала с указанным происхождением.
+
+
+## Обновление 0.5.0 — 7 декабря 2026
+
+Rift Defense 0.5.0 — third-party audio
+
+Menu: Out There — yd, CC0 1.0
+https://opengameart.org/content/space-music-out-there
+https://opengameart.org/sites/default/files/OutThere_0.ogg
+
+Preparation: Space / Scifi Ambient — Ted Kerr (Wolfgang_), CC BY 3.0
+https://opengameart.org/content/space-scifi-ambient
+https://opengameart.org/sites/default/files/scifiambient.wav
+https://creativecommons.org/licenses/by/3.0/
+Used with attribution. Imported with Vorbis compression and mixed/crossfaded for the game; composition unchanged.
+
+Combat: Space Battle — MintoDog, CC0 1.0
+https://opengameart.org/content/space-battle
+https://opengameart.org/sites/default/files/space_battle_bpm130_0.ogg
+
+Boss: Boss Battle — Alex McCulloch (Pro Sensory), CC0 1.0
+https://opengameart.org/content/boss-battle-3
+https://opengameart.org/sites/default/files/Boss%20Space%20Battle.wav
+
+Interface Sounds — Kenney.nl, CC0 1.0
+https://kenney.nl/assets/interface-sounds
+https://opengameart.org/content/interface-sounds
+https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip
+
+Sci-fi Sounds — Kenney.nl, CC0 1.0
+https://kenney.nl/assets/sci-fi-sounds
+https://opengameart.org/content/sci-fi-sounds
+https://opengameart.org/sites/default/files/sci-fi_sounds.zip
+
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+Selected files and mappings are documented in ASSETS.md and RiftAudio050.cs.
+No generated melodies are referenced by the 0.5.0 catalog.
+
+Иконка и оформление меню созданы imagegen по оригинальному описанию Rift Defense. Исходная генерация: Assets/RiftDefense/Game/Art/Source/RiftDefense-Icon-Source.png. Непрозрачный RGB PNG 1024×1024: Assets/RiftDefense/Game/Art/RiftDefenseIcon.png; нативная текстура для всех слотов платформ: RiftDefenseIcon.asset. Геометрия UI, иконки управления, формы разлома и шейдеры написаны для проекта. Скругление углов не запечено.
+
+Маршрутизация эффектов: laserSmall_002 → бластер; laserRetro_002 → пулемёт; laserLarge_003 → лазер; lowFrequency_explosion_001 → ракета; doorClose_001 → перезарядка; impactMetal_002 → попадание/урон ядра; explosionCrunch_003 → уничтожение; forceField_002 → открытие портала; doorOpen_002 → закрытие портала; spaceEngineLow_002 → фон ядра. UI: click_003; строительство: maximize_004; улучшение: confirmation_002; ремонт: drop_004; волны: open_002/close_002; победа: confirmation_004; поражение: error_003.
+
+Старые синтезированные WAV больше не используются каталогом игры, генератор удалён из редакторного сборщика. Музыка импортируется потоково (Vorbis, 44,1 кГц, stereo), короткие эффекты — mono 22,05 кГц. Все выбранные файлы и NOTICE находятся в Game/Audio050; уведомление об авторах также включено в StreamingAssets и экран настроек.
+
+Финальное сведение 0.5.0: уровни фаз музыки выровнены по измеренным PCM-выборкам, переходы и циклы используют затухание 1,5 с. Master оставляет запас -9 dB, сумма амплитуд пространственных эффектов автоматически ограничивается до 0,9 с плавным восстановлением. Это не меняет FPS и параметры AR-камеры.

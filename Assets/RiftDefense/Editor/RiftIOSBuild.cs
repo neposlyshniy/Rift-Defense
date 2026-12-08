@@ -89,6 +89,7 @@ namespace RiftDefense.Editor
                 project.SetBuildProperty(target,"ENABLE_BITCODE","NO");
                 project.SetBuildProperty(target,"SUPPORTED_PLATFORMS","iphoneos");
             }
+            project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"AVFoundation.framework",false);
             project.WriteToFile(projectPath);
 #endif
         }

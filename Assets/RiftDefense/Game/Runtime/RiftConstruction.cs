@@ -30,9 +30,10 @@ namespace RiftDefense.Game
             foreach(var col in ghost.GetComponentsInChildren<Collider>(true))col.enabled=false;
             var entity=ghost.GetComponent<RiftEntity>();if(entity!=null&&entity.healthBar!=null)entity.healthBar.gameObject.SetActive(false);
             foreach(var renderer in ghostRenderers)renderer.sharedMaterial=game.Catalog.invalidPreview;
+            ARPlanePresentation.VisualizationEnabled=true;
             screen=new Vector2(Screen.width*.5f,Screen.height*.5f);nextRaycast=0;lastValid=false;game.Audio.UI();
         }
-        public void Cancel(){operation++;busy=false;if(ghost!=null)Destroy(ghost);ghost=null;Valid=false;gesture=false;Hint="";}
+        public void Cancel(){if(game!=null&&game.Placement.Stage==ARSetupStage.Confirmed)ARPlanePresentation.VisualizationEnabled=false;operation++;busy=false;if(ghost!=null)Destroy(ghost);ghost=null;Valid=false;gesture=false;Hint="";}
         public void Deselect(){Selected=null;}
         public void Rotate(float delta){if(busy)return;yaw+=delta;nextRaycast=0;}
         public void Resize(float multiplier){if(busy)return;scale=Mathf.Clamp(scale*multiplier,game.Balance.minTurretScale,game.Balance.maxTurretScale);nextRaycast=0;}

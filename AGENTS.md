@@ -69,3 +69,27 @@ This section is managed by KitWright MCP for Unity. Everything between the begin
 - Cloud workflow commits/uploads/runs require explicit user authorization and verified free quota/no paid overage. Never create repositories, push, or use Apple credentials without authorization.
 - ARProviderDiagnostics is read-only provider telemetry. Its ARKit worldMappingStatus is available only from a real ARKit subsystem; do not simulate device measurements.
 
+
+## Rift Defense 0.5.0
+
+- Start directly in bounded placement; no mandatory scan stage. Pause/settings block placement interaction while AR tracking continues.
+- Keep selection presentation on the core preview supporting plane; native polygon/tracking checks remain independent of visibility.
+- Camera permission uses AVFoundation status on iOS plus fresh-frame evidence; pending prompt is not a denial. Never restore the WebCam check for ARKit.
+- Portal frame is captured from the initial camera at core confirmation, never follows later camera motion. Distance thresholds live in RiftBalance.
+- Custom UI Graphics require CanvasRenderer. Recheck all panels and both safe landscape layouts after UI changes.
+- Music is downloaded/licensed, not synthesized. Preserve Master/Music/Effects routing, phase loudness matching, 12-voice budget and -9 dB master headroom.
+- Cloud export assets have unique names; do not delete the previous working input/IPA. Verify free quota and hard zero paid Actions budget before every dispatch; workflow free_quota_confirmed is not a replacement for that check.
+
+## Rift Defense 0.5.1 visual regression rules
+
+- Health bar Transform scales are physical dimensions: original width * 0.72, height 0.014 * 0.55, depth 0.002. Never replace them with dimensionless reduction factors (0.72,0.55,1).
+- Keep health bars inactive in prefabs and Awake, including the uninitialized core placement preview. Enable them only through existing damage/selection presentation.
+- Body damage flash excludes health bar renderers. Clear MaterialPropertyBlocks and transient timers on disable/reinitialization; preserve child model geometry and AR Anchor transforms.
+- Settings must not display a target-FPS label. Keep the 60 FPS policy and measured FPS in technical diagnostics.
+- Keep the working 0.5.0 IPA at Builds/iOS/RiftDefense-0.5.0-Backup.ipa. Current build is Builds/iOS/RiftDefense.ipa. Older IPA deletion is allowed only after verified replacement and the owner's explicit instruction; never delete Git history or source.
+
+## Clean iOS install folder
+
+- Builds/iOS is the user-facing install folder. After a successful build, leave only RiftDefense.ipa (current) and the explicitly requested previous-version backup IPA there.
+- Move ZIP inputs/artifacts, Xcode exports, logs and JSON metadata to the sibling Builds/iOS-Service/<version> directory after verification; update report links. Preserve all sources and Git history.
+- Build tools still use Builds/iOS as a temporary staging location. For each new version, regenerate export and archive metadata first, then tidy after receiving the verified IPA. Archived metadata may contain historical paths and must not be blindly reused.

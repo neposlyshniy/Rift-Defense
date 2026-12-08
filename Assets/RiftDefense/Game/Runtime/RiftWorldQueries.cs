@@ -16,7 +16,7 @@ namespace RiftDefense.Game
         }
         public bool Fits(Pose pose,float halfExtent)
         {
-            foreach(var plane in game.PlaneManager.trackables)if(ARPlaneGeometry.FitsOnSurface(plane,pose,halfExtent,game.Balance.boundaryMargin))return true;
+            foreach(var plane in game.PlaneManager.trackables)if(ARPlaneGeometry.FitsOnSurface(plane,pose,halfExtent,game.Balance.boundaryMargin)){if(game.Construction.Active)ARPlanePresentation.Focus(plane,pose.position);return true;}
             return false;
         }
         public bool Overlaps(Vector3 position,float halfExtent)
@@ -30,7 +30,7 @@ namespace RiftDefense.Game
         {return a.y<b.y+bh+.025f&&b.y<a.y+ah+.025f&&new Vector2(a.x-b.x,a.z-b.z).magnitude<1.42f*(ar+br)+.025f;}
         public bool PortalPose(int index,int total,out Pose pose)
         {
-            Refresh();Vector3 center=game.Core.Aim;float desired=index*360f/total+game.Wave*47f;float best=999;Vector3 chosen=Vector3.zero;bool found=false,wall=false;Quaternion wallRotation=Quaternion.identity;
+            Refresh();Vector3 center=game.Core.Aim;float desired=(total<=1?0:Mathf.Lerp(-65,65,index/(float)(total-1)))+Mathf.Sin(game.Wave*1.7f)*7;float best=999;Vector3 chosen=Vector3.zero;bool found=false,wall=false;Quaternion wallRotation=Quaternion.identity;
             foreach(var plane in planes)
             {
                 if(!ARPlaneGeometry.IsTrackedSurface(plane)||plane.alignment!=PlaneAlignment.Vertical)continue;
@@ -41,7 +41,7 @@ namespace RiftDefense.Game
                 p=plane.transform.TransformPoint(new Vector3(local.x,0,local.z));
                 Vector3 normal=plane.transform.up;if(Vector3.Dot(center-p,normal)<0)normal=-normal;p+=normal*.12f;
                 if(!ValidPortalPosition(p)||Vector3.Distance(p,center)>5)continue;
-                Vector3 d=p-center;float angle=Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;float score=Mathf.Abs(Mathf.DeltaAngle(angle,desired));
+                Vector3 d=p-center;float angle=Vector3.SignedAngle(game.ArenaForward,Vector3.ProjectOnPlane(d,Vector3.up),Vector3.up);float score=Mathf.Abs(Mathf.DeltaAngle(angle,desired));
                 if(score<best){best=score;chosen=p;found=true;wall=true;wallRotation=Quaternion.LookRotation(normal,Vector3.up);}
             }
             if(!found)
@@ -49,8 +49,8 @@ namespace RiftDefense.Game
                 // These are virtual fallback points, not claims that physical space is empty.
                 for(int attempt=0;attempt<24;attempt++)
                 {
-                    float angle=(desired+attempt*37f)*Mathf.Deg2Rad;float distance=1.6f+(attempt%3)*.4f;
-                    Vector3 p=center+new Vector3(Mathf.Sin(angle)*distance,.25f+(index%2)*.3f,Mathf.Cos(angle)*distance);
+                    float angle=Mathf.Clamp(desired+((attempt/3)%2==0?1:-1)*(attempt/6)*9,-82,82);float distance=1.9f+(attempt%3)*.35f;
+                    Vector3 p=center+Quaternion.AngleAxis(angle,Vector3.up)*game.ArenaForward*distance+Vector3.up*(.25f+(index%2)*.3f);
                     if(!ValidPortalPosition(p))continue;chosen=p;found=true;break;
                 }
             }
@@ -58,9 +58,9 @@ namespace RiftDefense.Game
         }
         bool ValidPortalPosition(Vector3 p)
         {
-            if(Vector3.Distance(p,game.Core.Aim)<1||!game.IsSpawnSafe(p))return false;
+            if(!RiftArenaGeometry.InForwardZone(p,game.ArenaOrigin,game.Core.Aim,game.ArenaForward)||Vector3.Distance(p,game.Core.Aim)<game.Balance.portalMinCoreDistance||!game.IsSpawnSafe(p))return false;
             foreach(var t in game.Turrets)if(t!=null&&Vector3.Distance(p,t.Entity.Aim)<.65f)return false;
-            foreach(var a in game.Portals)if(a!=null&&Vector3.Distance(p,a.transform.position)<.8f)return false;
+            foreach(var a in game.Portals)if(a!=null&&Vector3.Distance(p,a.transform.position)<game.Balance.portalMinSeparation)return false;
             return true;
         }
         public Vector3 FlightStep(Vector3 previous,Vector3 next,float radius)

@@ -5,7 +5,12 @@ param(
 )
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$zipPath=Join-Path $projectRoot 'Builds\iOS\RiftDefense-Xcode.zip'
+$archiveResult=Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'Builds/iOS/archive-result.json')|ConvertFrom-Json
+$zipPath=[IO.Path]::GetFullPath($archiveResult.Archive)
+$iosFolder=[IO.Path]::GetFullPath((Join-Path $projectRoot 'Builds/iOS'))
+$assetName=[IO.Path]::GetFileName($zipPath)
+if([IO.Path]::GetDirectoryName($zipPath) -ne $iosFolder -or $assetName -notmatch '^RiftDefense-Xcode[-_A-Za-z0-9.]*\.zip$'){throw 'Unexpected export path'}
+$exportReport=Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'Builds/iOS/export-result.json')|ConvertFrom-Json
 $workflowPath=Join-Path $projectRoot '.github\workflows\rift-ios-build.yml'
 if(!(Test-Path -LiteralPath $zipPath)){throw 'Export/archive not found. Run Rift Defense > iOS > Export Xcode Project first.'}
 $sha=(Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -44,10 +49,9 @@ if($localText -ne $remoteText){$null=Request PUT $remotePath $body}
 $release=$null
 try{$release=Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository/releases/tags/ios-build-input" -Headers $headers}catch{if([int]$_.Exception.Response.StatusCode -ne 404){throw 'Cannot inspect private input release.'}}
 if(!$release){$release=Request POST "repos/$Repository/releases" @{tag_name='ios-build-input';name='Private iOS build input';body='Approved Xcode export only. No Unity Library, account credentials or Apple ID.';prerelease=$true;target_commitish=$repo.default_branch}}
-# Replace only our own named input. Never remove unrelated assets.
-foreach($asset in $release.assets){if($asset.name -eq 'RiftDefense-Xcode.zip'){$null=Request DELETE "repos/$Repository/releases/assets/$($asset.id)"}}
-try{$null=Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/repos/$Repository/releases/$($release.id)/assets?name=RiftDefense-Xcode.zip" -Headers $headers -ContentType 'application/zip' -InFile $zipPath}catch{throw 'Private export upload failed; no secrets printed.'}
+if(@($release.assets|Where-Object {$_.name -eq $assetName}).Count){throw 'Export asset already exists. Archive under a new unique name; previous inputs are preserved.'}
+try{$null=Invoke-RestMethod -Method Post -Uri "https://uploads.github.com/repos/$Repository/releases/$($release.id)/assets?name=$assetName" -Headers $headers -ContentType 'application/zip' -InFile $zipPath}catch{throw 'Private export upload failed; no secrets printed.'}
 $requestId=[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
-$null=Request POST "repos/$Repository/actions/workflows/rift-ios-build.yml/dispatches" @{ref=$repo.default_branch;inputs=@{request_id=$requestId;sha256=$sha}}
+$null=Request POST "repos/$Repository/actions/workflows/rift-ios-build.yml/dispatches" @{ref=$repo.default_branch;inputs=@{request_id=$requestId;sha256=$sha;export_asset=$assetName;expected_version=$exportReport.version;free_quota_confirmed=$true}}
 $token=$credentialOutput=$tokenLine=$null
 [pscustomobject]@{Repository=$Repository;Request=$requestId;SHA256=$sha;Actions="https://github.com/$Repository/actions/workflows/rift-ios-build.yml";ExpectedArtifact="RiftDefense-iOS-$requestId";Destination='Builds/iOS/RiftDefense.ipa'}|ConvertTo-Json

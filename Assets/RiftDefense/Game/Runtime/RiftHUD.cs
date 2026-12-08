@@ -13,19 +13,19 @@ namespace RiftDefense.Game
         public Button start,settingsMenu,quit,resume,settingsPause,menuPause,restart,menuResult,backSettings,pauseGame,fire,reload,buildToggle,startWave;
         public Button confirmBuild,cancelBuild,rotateBuildLeft,rotateBuildRight,scaleBuildDown,scaleBuildUp,upgrade,repair,sell,closeManage;
         public Button rotateCoreLeft,rotateCoreRight,scaleCoreDown,scaleCoreUp;
-        public Button[] turretChoices,qualityChoices;public Slider musicSlider,effectsSlider;
+        public Button[] turretChoices,qualityChoices;public Slider musicSlider,effectsSlider,masterSlider;public Toggle diagnosticsToggle;public Image reloadFill;
         RiftGame game;float toastUntil,hitUntil,damageUntil;bool choicesVisible;int selectedQuality;
         public bool FireHeld {get;set;}
         public void Initialize(RiftGame game)
         {
             var version=transform.Find("Safe Area/Main menu/Version");
             if(version!=null&&version.TryGetComponent<TMP_Text>(out var label))
-                label.text="AR / "+Application.version+"   ·   "+(Application.platform==RuntimePlatform.IPhonePlayer?"iOS":"ANDROID");
+                label.text="AR / "+Application.version+"   ·   "+(Application.isEditor?"XR SIMULATION":Application.platform==RuntimePlatform.IPhonePlayer?"iOS":"ANDROID");
             if(Application.platform==RuntimePlatform.IPhonePlayer)quit.gameObject.SetActive(false);
             this.game=game;Bind(start,game.StartGame);Bind(settingsMenu,game.OpenSettings);Bind(quit,game.Quit);
             Bind(resume,game.Resume);Bind(settingsPause,game.OpenSettings);Bind(menuPause,game.ReturnToMenu);
             Bind(restart,game.StartGame);Bind(menuResult,game.ReturnToMenu);Bind(backSettings,game.CloseSettings);Bind(pauseGame,game.Pause);
-            Bind(reload,game.Reload);Bind(buildToggle,()=>{choicesVisible=!choicesVisible;game.Construction.Cancel();game.Construction.Deselect();game.Audio.UI();Refresh();});
+            Bind(reload,game.Reload);Bind(buildToggle,()=>{choicesVisible=!choicesVisible;game.Construction.Cancel();game.Construction.Deselect();Refresh();});
             Bind(startWave,game.StartWave);
             for(int i=0;i<turretChoices.Length;i++){int type=i;Bind(turretChoices[i],()=>{choicesVisible=false;game.Construction.Begin(type);Refresh();});}
             Bind(confirmBuild,game.Construction.Confirm);Bind(cancelBuild,()=>{game.Construction.Cancel();Refresh();});
@@ -34,19 +34,20 @@ namespace RiftDefense.Game
             Bind(repair,()=>{var selected=game.Construction.Selected;if(selected!=null)selected.Repair();Refresh();});
             Bind(sell,()=>{var selected=game.Construction.Selected;if(selected!=null)selected.Sell();Refresh();});Bind(closeManage,()=>{game.Construction.Deselect();Refresh();});
             Bind(rotateCoreLeft,()=>game.Placement.AdjustPreview(-15,1));Bind(rotateCoreRight,()=>game.Placement.AdjustPreview(15,1));Bind(scaleCoreDown,()=>game.Placement.AdjustPreview(0,.9f));Bind(scaleCoreUp,()=>game.Placement.AdjustPreview(0,1.1f));
-            for(int i=0;i<qualityChoices.Length;i++){int index=i;Bind(qualityChoices[i],()=>{selectedQuality=index;RefreshQualityLabel();game.Audio.UI();});}
+            for(int i=0;i<qualityChoices.Length;i++){int index=i;Bind(qualityChoices[i],()=>{selectedQuality=index;RefreshQualityLabel();});}
+            masterSlider.onValueChanged.AddListener(RiftSettings.PreviewMaster);diagnosticsToggle.onValueChanged.AddListener(value=>{RiftSettings.SetDiagnostics(value);game.Audio.UI();});
             musicSlider.onValueChanged.AddListener(_=>RiftSettings.PreviewVolume(musicSlider.value,effectsSlider.value));effectsSlider.onValueChanged.AddListener(_=>RiftSettings.PreviewVolume(musicSlider.value,effectsSlider.value));
             var held=fire.gameObject.AddComponent<RiftHoldButton>();held.game=game;
         }
-        void Bind(Button button,UnityEngine.Events.UnityAction action){button.onClick.AddListener(()=>{game.Audio.UI();action();});}
+        void Bind(Button button,UnityEngine.Events.UnityAction action){button.onClick.AddListener(()=>{action();game.Audio.UI();});}
         public void ResetSessionUI(){choicesVisible=false;FireHeld=false;toastUntil=hitUntil=damageUntil=0;}
         static void Show(GameObject obj,bool value){if(obj.activeSelf!=value)obj.SetActive(value);}
         static void Text(TMP_Text label,string value){if(label.text!=value)label.text=value;}
         public void Notify(string text){Text(toastText,text);toastUntil=Time.unscaledTime+3;}
         public void ShowHit(){hitUntil=Time.unscaledTime+.18f;}
         public void DamageFlash(){damageUntil=Time.unscaledTime+.28f;}
-        public void RefreshSettings(){musicSlider.SetValueWithoutNotify(RiftSettings.Music);effectsSlider.SetValueWithoutNotify(RiftSettings.Effects);selectedQuality=RiftSettings.Quality;RefreshQualityLabel();}
-        void RefreshQualityLabel(){Text(qualityText,"Качество: "+new[]{"НИЗКОЕ","СРЕДНЕЕ","ВЫСОКОЕ"}[selectedQuality]+"  ·  цель 60 FPS");for(int i=0;i<qualityChoices.Length;i++)qualityChoices[i].interactable=i!=selectedQuality;}
+        public void RefreshSettings(){masterSlider.SetValueWithoutNotify(RiftSettings.Master);diagnosticsToggle.SetIsOnWithoutNotify(RiftSettings.Diagnostics);musicSlider.SetValueWithoutNotify(RiftSettings.Music);effectsSlider.SetValueWithoutNotify(RiftSettings.Effects);selectedQuality=RiftSettings.Quality;RefreshQualityLabel();}
+        void RefreshQualityLabel(){Text(qualityText,"Качество: "+new[]{"НИЗКОЕ","СРЕДНЕЕ","ВЫСОКОЕ"}[selectedQuality]);for(int i=0;i<qualityChoices.Length;i++)qualityChoices[i].interactable=i!=selectedQuality;}
         public void SaveSettings(){RiftSettings.Save(musicSlider.value,effectsSlider.value,selectedQuality);}
         public void Refresh()
         {
@@ -59,12 +60,12 @@ namespace RiftDefense.Game
             startWave.interactable=game.CanSimulate&&!game.PortalBusy;buildToggle.interactable=game.CanSimulate;
             confirmBuild.interactable=game.Construction.Valid&&!game.Construction.Busy&&game.CanSimulate;
             fire.interactable=game.CanShoot;reload.interactable=game.CanShoot&&!game.Reloading&&game.Ammo<game.Balance.magazine;
-            Text(energyText,"ЭНЕРГИЯ  "+game.Energy);Text(waveText,"ВОЛНА  "+game.Wave+" / 5  ·  ПРОТИВНИКИ  "+game.Remaining);
-            if(game.Core!=null){Text(coreText,"ЯДРО  "+Mathf.CeilToInt(game.Core.Health)+" / "+Mathf.CeilToInt(game.Core.MaxHealth));coreFill.fillAmount=game.Core.Health/game.Core.MaxHealth;}
-            Text(ammoText,game.Reloading?"ПЕРЕЗАРЯДКА…":"ЗАРЯДЫ  "+game.Ammo+" / "+game.Balance.magazine);
-            Text(stateText,!game.TrackingReady&&combat?"Бой приостановлен: восстановите отслеживание и держите телефон горизонтально":phase==RiftPhase.Preparation?game.PortalBusy?"Открываем порталы…":"ПОДГОТОВКА  ·  Стройте и улучшайте оборону":"ЗАЩИЩАЙТЕ ЯДРО  ·  Наводите телефон и стреляйте");
+            Text(energyText,game.Energy.ToString());Text(waveText,"ВОЛНА  "+Mathf.Max(1,game.Wave)+" / 5   •   ЦЕЛИ  "+game.Remaining);
+            if(game.Core!=null){Text(coreText,Mathf.CeilToInt(100*game.Core.Health/game.Core.MaxHealth)+"%");coreFill.fillAmount=game.Core.Health/game.Core.MaxHealth;}
+            Text(ammoText,game.Reloading?"ЗАРЯДКА":""+game.Ammo+" / "+game.Balance.magazine);reloadFill.fillAmount=game.ReloadProgress;
+            Text(stateText,!game.TrackingReady&&combat?"ОТСЛЕЖИВАНИЕ ПОТЕРЯНО · БОЙ ПРИОСТАНОВЛЕН":phase==RiftPhase.Preparation?game.PortalBusy?"Открываем порталы…":"ПОДГОТОВКА":game.Core!=null&&game.Core.Health<game.Core.MaxHealth*.25f?"КРИТИЧЕСКОЕ СОСТОЯНИЕ ЯДРА":"");
             Text(buildHint,game.Construction.Hint);
-            for(int i=0;i<turretChoices.Length;i++){turretChoices[i].interactable=game.CanSimulate&&game.Energy>=game.Balance.turrets[i].cost;var label=turretChoices[i].GetComponentInChildren<TMP_Text>();Text(label,game.Balance.turrets[i].title+"\n"+game.Balance.turrets[i].cost+" энергии");}
+            for(int i=0;i<turretChoices.Length;i++){turretChoices[i].interactable=game.CanSimulate&&game.Energy>=game.Balance.turrets[i].cost;var label=turretChoices[i].GetComponentInChildren<TMP_Text>();Text(label,game.Balance.turrets[i].title+"\n"+game.Balance.turrets[i].cost+" ◇");}
             if(selected!=null&&selected.Entity!=null)
             {
                 Text(manageTitle,game.Balance.turrets[selected.Type].title+" · уровень "+selected.Level+" / 3");Text(manageStats,"Здоровье: "+Mathf.CeilToInt(selected.Entity.Health)+" / "+Mathf.CeilToInt(selected.Entity.MaxHealth));
@@ -83,3 +84,4 @@ namespace RiftDefense.Game
         }
     }
 }
+

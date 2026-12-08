@@ -45,7 +45,7 @@ namespace RiftDefense.AR
 
         void Update()
         {
-            bool visible=game.SessionVisible&&game.Phase!=RiftPhase.Settings;
+            bool visible=RiftSettings.Diagnostics&&game.SessionVisible&&game.Phase!=RiftPhase.Settings;
             if(toggle.gameObject.activeSelf!=visible)toggle.gameObject.SetActive(visible);
             if(panel.activeSelf!=(visible&&expanded))panel.SetActive(visible&&expanded);
             if(!visible||Time.unscaledTime<nextSample)return;

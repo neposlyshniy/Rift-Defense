@@ -5,6 +5,8 @@ namespace RiftDefense.Game
     [CreateAssetMenu(menuName="Rift Defense/Catalog")]
     public sealed class RiftCatalog : ScriptableObject
     {
+        public UnityEngine.Audio.AudioMixerGroup musicGroup,effectsGroup;
+        public AudioClip preparationMusic,bossMusic,repairSound;
         public RiftBalance balance;
         public GameObject core, blaster, portal, effect, projectile;
         public GameObject[] enemies, turrets;

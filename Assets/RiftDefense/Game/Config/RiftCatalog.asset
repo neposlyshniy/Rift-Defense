@@ -12,6 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ae3d1c21fb1d84a428dba02dbd2090bf, type: 3}
   m_Name: RiftCatalog
   m_EditorClassIdentifier: Assembly-CSharp::RiftDefense.Game.RiftCatalog
+  musicGroup: {fileID: -6231872169682907475, guid: 3b09b6dfd874f074f9ae3216542a692a, type: 2}
+  effectsGroup: {fileID: -5800726136446402960, guid: 3b09b6dfd874f074f9ae3216542a692a, type: 2}
+  preparationMusic: {fileID: 8300000, guid: 880c2f5a667531043bca5f17e0db2f08, type: 3}
+  bossMusic: {fileID: 8300000, guid: 0e6ea490b6ef8e84aaa9ceb7cbe115d1, type: 3}
+  repairSound: {fileID: 8300000, guid: ed576be104edf27439e7fce478a86e34, type: 3}
   balance: {fileID: 11400000, guid: 6f65fcdb2e415064e9dc940ab67d5da0, type: 2}
   core: {fileID: 5142613914122789126, guid: f2bfcada92ba2ee448452667c6b69290, type: 3}
   blaster: {fileID: 5120189816226566373, guid: cb6a49da4c0d01e4498a5209b4dcae1b, type: 3}
@@ -30,23 +35,23 @@ MonoBehaviour:
   validPreview: {fileID: 2100000, guid: d79781af6c87bf445a264d0786342d5c, type: 2}
   invalidPreview: {fileID: 2100000, guid: 53065e92e3e288b46b526d0a42b620ad, type: 2}
   font: {fileID: 11400000, guid: b1c57f39d5dc1274db50766efbc4e7d5, type: 2}
-  shot: {fileID: 8300000, guid: ccbb52d3be9c7a841a3b66eb3655c5a4, type: 3}
-  reload: {fileID: 8300000, guid: 3a4344946fd362048830d8b6e2c1f9f4, type: 3}
-  machinegun: {fileID: 8300000, guid: 23981195ce041444b90af31c12e28a83, type: 3}
-  laser: {fileID: 8300000, guid: d8eb0f43cedbe9547afa2812046be3f2, type: 3}
-  rocket: {fileID: 8300000, guid: 29f6d7fb39239e640adc8c8c820236c7, type: 3}
-  impact: {fileID: 8300000, guid: b7bdc7f12805cb748917bdc6e22c412b, type: 3}
-  explosion: {fileID: 8300000, guid: 0cc596b14e7b5ef449bf95c608959ed9, type: 3}
-  portalOpen: {fileID: 8300000, guid: 315080e1dfbcfc140a688e45d14b4f38, type: 3}
-  portalClose: {fileID: 8300000, guid: 3a4344946fd362048830d8b6e2c1f9f4, type: 3}
-  coreHum: {fileID: 8300000, guid: f45dd1ab2b1103149a8a45e51951e676, type: 3}
-  coreDamage: {fileID: 8300000, guid: b7bdc7f12805cb748917bdc6e22c412b, type: 3}
-  uiClick: {fileID: 8300000, guid: f930fbd431bc9d34297d4d618ba6d617, type: 3}
-  build: {fileID: 8300000, guid: 315080e1dfbcfc140a688e45d14b4f38, type: 3}
-  upgrade: {fileID: 8300000, guid: 29f6d7fb39239e640adc8c8c820236c7, type: 3}
-  waveStart: {fileID: 8300000, guid: 24f4dcd24a7e21546be385c97fac98bf, type: 3}
-  waveEnd: {fileID: 8300000, guid: e619d45572c0cd14fbc087f7ce962911, type: 3}
-  victory: {fileID: 8300000, guid: af4769dda1871a44e953ddbe312ad28b, type: 3}
-  defeat: {fileID: 8300000, guid: 571508c5e40ecbc41accb025935718b1, type: 3}
-  menuMusic: {fileID: 8300000, guid: eb4abd48f22affd4db44a3520859d144, type: 3}
-  battleMusic: {fileID: 8300000, guid: 99b77c21f7a1a62489a80838341e716e, type: 3}
+  shot: {fileID: 8300000, guid: 89c91391a43873f44a1fa9e92c1a05de, type: 3}
+  reload: {fileID: 8300000, guid: 1ac22e4fe01165842bd2cb0b747ba1fb, type: 3}
+  machinegun: {fileID: 8300000, guid: 81a91cb6a3b339f4d9f58082d89db544, type: 3}
+  laser: {fileID: 8300000, guid: cad2567c1f6167f43bd8b58cefdc468d, type: 3}
+  rocket: {fileID: 8300000, guid: 672a7194cff20f247ac507f6f90e5c12, type: 3}
+  impact: {fileID: 8300000, guid: 9c43cdef421e28d42ae6d4c9ae2bbf95, type: 3}
+  explosion: {fileID: 8300000, guid: 2c0132c004391f24381e7f2a2b193505, type: 3}
+  portalOpen: {fileID: 8300000, guid: 25ca56bcdf8e2244c9cccdd27e080608, type: 3}
+  portalClose: {fileID: 8300000, guid: 8e9f53a6a2bb9e443a4fbc364678f032, type: 3}
+  coreHum: {fileID: 8300000, guid: e3db6ae6b7b2ae343a857fd41d66ff05, type: 3}
+  coreDamage: {fileID: 8300000, guid: 9c43cdef421e28d42ae6d4c9ae2bbf95, type: 3}
+  uiClick: {fileID: 8300000, guid: 5449b99f1baf5dc4e8441eceae182cdf, type: 3}
+  build: {fileID: 8300000, guid: d17257182945dac48afe5f14a4f1b3f8, type: 3}
+  upgrade: {fileID: 8300000, guid: 6fa9cfafddcaf1248b8812e9313c3166, type: 3}
+  waveStart: {fileID: 8300000, guid: 39c88fba286dde944873065cda465af6, type: 3}
+  waveEnd: {fileID: 8300000, guid: 76cf1f0f3f2d5934ab066581cb323a08, type: 3}
+  victory: {fileID: 8300000, guid: 1ee209d9238538847875e0a3782a3bd9, type: 3}
+  defeat: {fileID: 8300000, guid: 791775a112fbd2645ad242c03c77e425, type: 3}
+  menuMusic: {fileID: 8300000, guid: 5fc891e32fd137647a9708b43e0586bc, type: 3}
+  battleMusic: {fileID: 8300000, guid: a4267a18c700b5d439a0fa28feff02f8, type: 3}

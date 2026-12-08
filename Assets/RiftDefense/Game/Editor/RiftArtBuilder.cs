@@ -74,7 +74,7 @@ namespace RiftDefense.Editor
         {
             var entity=root.AddComponent<RiftEntity>();entity.radius=radius;entity.aim=Child(root.transform,"Aim",new Vector3(0,height*.5f,0));
             var col=root.AddComponent<CapsuleCollider>();col.radius=radius;col.height=Mathf.Max(radius*2,height);col.center=new Vector3(0,height*.5f,0);
-            entity.healthBar=Child(root.transform,"Health",new Vector3(0,height+.05f,0));entity.healthBar.localScale=new Vector3(barWidth,.014f,.002f);
+            entity.healthBar=Child(root.transform,"Health",new Vector3(0,height+.05f,0));entity.healthBar.localScale=new Vector3(barWidth*.72f,.014f*.55f,.002f);entity.healthBar.gameObject.SetActive(false);
             var back=Geometry(entity.healthBar,"Background",Prism(),enemyMetal,new Vector3(0,-.5f,.01f),new Vector3(.5f,1,1),Quaternion.identity);
             entity.healthFill=Child(entity.healthBar,"Fill",Vector3.zero);Geometry(entity.healthFill,"Energy",Prism(),cyan,new Vector3(0,-.5f,-.01f),new Vector3(.49f,.9f,1),Quaternion.identity);
             return entity;
@@ -142,32 +142,7 @@ namespace RiftDefense.Editor
             var root=new GameObject("Pooled ion projectile");root.AddComponent<RiftProjectile>();Geometry(root.transform,"Warhead",Crystal(),white,Vector3.zero,new Vector3(.012f,.012f,.045f),Quaternion.Euler(90,0,0));return Save(root,"IonProjectile");
         }
         static AudioClip Clip(string name)=>AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/RiftDefense/ThirdParty/Kenney/Audio/"+name+".ogg");
-        static void Audio(RiftCatalog c)
-        {
-            foreach(string guid in AssetDatabase.FindAssets("t:AudioClip",new[]{"Assets/RiftDefense/ThirdParty/Kenney/Audio"}))
-            {
-                string path=AssetDatabase.GUIDToAssetPath(guid);var importer=(AudioImporter)AssetImporter.GetAtPath(path);importer.forceToMono=true;var settings=importer.defaultSampleSettings;settings.loadType=AudioClipLoadType.DecompressOnLoad;settings.sampleRateSetting=AudioSampleRateSetting.OverrideSampleRate;settings.sampleRateOverride=22050;importer.defaultSampleSettings=settings;importer.SaveAndReimport();
-            }
-            c.shot=Clip("lasersmall_000");c.machinegun=Clip("laserretro_000");c.laser=Clip("laserlarge_000");c.rocket=Clip("dooropen_000");c.reload=Clip("doorclose_000");c.impact=Clip("impactmetal_000");c.explosion=Clip("explosioncrunch_000");c.portalOpen=Clip("forcefield_000");c.portalClose=Clip("doorclose_000");c.coreHum=Clip("enginecircular_000");c.coreDamage=Clip("impactmetal_000");c.build=Clip("forcefield_000");c.upgrade=Clip("dooropen_000");
-            c.uiClick=Synth("Interface",.09f,0);c.waveStart=Synth("Wave start",.8f,1);c.waveEnd=Synth("Wave complete",1.2f,2);c.victory=Synth("Victory",2.4f,3);c.defeat=Synth("Defeat",2.2f,4);c.menuMusic=Synth("Menu ambient",16,5);c.battleMusic=Synth("Defense pulse",16,6);
-            foreach(var clip in new[]{c.shot,c.reload,c.impact,c.explosion,c.portalOpen,c.coreHum})if(clip==null)throw new Exception("Missing required Kenney audio");
-        }
-        static AudioClip Synth(string name,float seconds,int kind)
-        {
-            int rate=22050,count=Mathf.RoundToInt(seconds*rate);string path=Root+"/Audio/"+name+".wav";
-            using(var stream=new FileStream(path,FileMode.Create))using(var w=new BinaryWriter(stream))
-            {
-                w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(36+count*2);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(rate);w.Write(rate*2);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(count*2);
-                float[] notes={220,261.6256f,329.6276f,440,523.251f,659.255f,440,329.6276f};
-                for(int i=0;i<count;i++)
-                {
-                    float t=(float)i/rate;float edge=Mathf.Min(1,Mathf.Min(t*4,(seconds-t)*4));float value;
-                    if(kind>=5){float pulse=.65f+.35f*Mathf.Sin(t*Mathf.PI*2*.5f);float freq=notes[Mathf.FloorToInt(t*2)%notes.Length]*(kind==6?.5f:.25f);value=(Mathf.Sin(2*Mathf.PI*55*t)*.3f+Mathf.Sin(2*Mathf.PI*82.5f*t)*.17f+Mathf.Sin(2*Mathf.PI*freq*t)*.2f*(1-(t*2%1)))*pulse*edge;}
-                    else {float freq=kind==0?1200:kind==4?330*(1-t/seconds*.7f):notes[Mathf.Min(notes.Length-1,Mathf.FloorToInt(t/seconds*6))];value=Mathf.Sin(2*Mathf.PI*freq*t)*Mathf.Exp(-t*(kind==0?45:1.6f))*edge;}
-                    w.Write((short)(Mathf.Clamp(value,-1,1)*9000));
-                }
-            }
-            AssetDatabase.ImportAsset(path);return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-        }
+        static void Audio(RiftCatalog c){RiftAudio050.Configure(c);}
     }
 }
+

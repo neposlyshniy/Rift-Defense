@@ -4,15 +4,19 @@ namespace RiftDefense.Game
 {
     public static class RiftSettings
     {
+        public static float Master {get;private set;}=.8f;
+        public static bool Diagnostics {get;private set;}
+        public static void PreviewMaster(float value){Master=Mathf.Clamp01(value);}
+        public static void SetDiagnostics(bool value){Diagnostics=value;}
         public static float Music {get;private set;}=.35f;
         public static float Effects {get;private set;}=.8f;
         public static int Quality {get;private set;}
         public static void PreviewVolume(float music,float effects){Music=Mathf.Clamp01(music);Effects=Mathf.Clamp01(effects);}
-        public static void Load(){Music=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.music",.35f));Effects=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.sfx",.8f));Quality=Mathf.Clamp(PlayerPrefs.GetInt("rift.quality",0),0,2);Apply();}
+        public static void Load(){Master=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.master",.8f));Diagnostics=PlayerPrefs.GetInt("rift.diagnostics",0)==1;Music=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.music",.35f));Effects=Mathf.Clamp01(PlayerPrefs.GetFloat("rift.sfx",.8f));Quality=Mathf.Clamp(PlayerPrefs.GetInt("rift.quality",0),0,2);Apply();}
         public static void Save(float music,float effects,int quality)
         {
             Music=Mathf.Clamp01(music);Effects=Mathf.Clamp01(effects);Quality=Mathf.Clamp(quality,0,2);
-            PlayerPrefs.SetFloat("rift.music",Music);PlayerPrefs.SetFloat("rift.sfx",Effects);PlayerPrefs.SetInt("rift.quality",Quality);PlayerPrefs.Save();Apply();
+            PlayerPrefs.SetFloat("rift.master",Master);PlayerPrefs.SetInt("rift.diagnostics",Diagnostics?1:0);PlayerPrefs.SetFloat("rift.music",Music);PlayerPrefs.SetFloat("rift.sfx",Effects);PlayerPrefs.SetInt("rift.quality",Quality);PlayerPrefs.Save();Apply();
         }
         public static void Apply()
         {

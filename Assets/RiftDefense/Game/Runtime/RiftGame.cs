@@ -34,6 +34,9 @@ namespace RiftDefense.Game
         bool portalBusy;float uiClock;
         public int Epoch {get;private set;}public int Energy {get;private set;}public int Wave {get;private set;}public int CompletedWaves {get;private set;}
         public int Kills {get;private set;}public int Built {get;private set;}public int Shots {get;private set;}public int Hits {get;private set;}public int Ammo {get;private set;}
+        public Vector3 ArenaOrigin {get;private set;}
+        public Vector3 ArenaForward {get;private set;}=Vector3.forward;
+        public float ReloadProgress=>Reloading?1-Mathf.Clamp01(reloadClock/Balance.reloadSeconds):1;
         public int Remaining=>Enemies.Count+Mathf.Max(0,spawnQueue.Count-spawnIndex);
         public bool Reloading=>reloadClock>0;public float Elapsed=>elapsed;public bool PortalBusy=>portalBusy;
         public bool SessionVisible=>Phase!=RiftPhase.Menu&&!(Phase==RiftPhase.Settings&&settingsReturn==RiftPhase.Menu);
@@ -58,15 +61,15 @@ namespace RiftDefense.Game
             session.enabled=false;
             if(!visible){placementRoot.SetActive(false);rigRoot.SetActive(false);sessionRoot.SetActive(false);}
             else {sessionRoot.SetActive(true);rigRoot.SetActive(true);placementRoot.SetActive(true);session.enabled=true;}
-            legacyUI.SetActive(visible);menuCamera.gameObject.SetActive(!visible);menuStage.SetActive(!visible);
+            legacyUI.SetActive(visible);menuCamera.gameObject.SetActive(!visible);menuStage.SetActive(false);
         }
         public void StartGame()
         {
-            Audio.UI();ClearSession();Phase=RiftPhase.ARSetup;Energy=Balance.startingEnergy;Ammo=Balance.magazine;Wave=CompletedWaves=Kills=Built=Shots=Hits=0;elapsed=0;
-            SetSessionVisible(true);placement.SetFootprint(Balance.coreHalfExtent,Balance.minCoreScale,Balance.maxCoreScale);placement.ResetPlacement();scanPanel.SetActive(true);session.Reset();RiftSettings.Apply();Audio.SetMusic(true);hud.Notify("Просканируйте пол, стены и мебель с разных ракурсов");hud.Refresh();
+            ClearSession();Audio.UI();Phase=RiftPhase.ARSetup;Energy=Balance.startingEnergy;Ammo=Balance.magazine;Wave=CompletedWaves=Kills=Built=Shots=Hits=0;elapsed=0;
+            SetSessionVisible(true);placement.SetFootprint(Balance.coreHalfExtent,Balance.minCoreScale,Balance.maxCoreScale);placement.ResetPlacement();scanPanel.SetActive(true);session.Reset();RiftSettings.Apply();Audio.SetMusic(true);hud.Notify("Наведите камеру на стол или пол");hud.Refresh();
         }
         public void ReturnToMenu()
-        {Audio.UI();ClearSession();Phase=RiftPhase.Menu;SetSessionVisible(false);Audio.SetMusic(false);hud.Refresh();}
+        {ClearSession();Audio.UI();Phase=RiftPhase.Menu;SetSessionVisible(false);Audio.SetMusic(false);hud.Refresh();}
         void ClearSession()
         {
             Epoch++;portalBusy=false;hud.ResetSessionUI();Construction.Cancel();Construction.Deselect();
@@ -78,12 +81,14 @@ namespace RiftDefense.Game
         void Update()
         {
             if(!enabled||Pool==null)return;
+            placement.InteractionEnabled=Phase==RiftPhase.ARSetup;
             if(Phase==RiftPhase.ARSetup&&placement.Stage==ARSetupStage.Confirmed&&placement.PlacedObject!=null)
             {
                 Core=placement.PlacedObject.GetComponent<RiftEntity>();if(Core==null){Debug.LogError("Core prefab lacks RiftEntity");return;}
+                ArenaOrigin=arCamera.transform.position;ArenaForward=Vector3.ProjectOnPlane(arCamera.transform.forward,Vector3.up).normalized;if(ArenaForward.sqrMagnitude<.5f)ArenaForward=Vector3.forward;
                 Core.Initialize(this,RiftEntityKind.Core,Balance.coreHealth);scanPanel.SetActive(false);Phase=RiftPhase.Preparation;
-                weapon=Instantiate(catalog.blaster,arCamera.transform,false);weapon.transform.localPosition=weaponHome=new Vector3(.16f,-.14f,.37f);weapon.transform.localRotation=Quaternion.Euler(0,180,0);
-                Audio.SetHum(true);hud.Notify("Ядро закреплено. Постройте турели и начните первую волну");hud.Refresh();
+                weapon=Instantiate(catalog.blaster,arCamera.transform,false);weapon.transform.localPosition=weaponHome=new Vector3(.105f,-.075f,.42f);weapon.transform.localRotation=Quaternion.Euler(0,180,0);
+                Audio.Play(catalog.build,Core.Aim,.6f);Audio.SetHum(true);hud.Notify("Ядро закреплено. Постройте турели и начните первую волну");hud.Refresh();
             }
             float dt=Time.deltaTime;
             if(CanSimulate)
@@ -104,7 +109,8 @@ namespace RiftDefense.Game
             if(weapon!=null)
             {
                 bool show=CanShoot;if(weapon.activeSelf!=show)weapon.SetActive(show);recoil=Mathf.MoveTowards(recoil,0,Time.unscaledDeltaTime*4);
-                weapon.transform.localPosition=weaponHome+new Vector3(0,recoil*.012f,-recoil*.045f);weapon.transform.localRotation=Quaternion.Euler(-recoil*9,180,0);
+                float reloadPose=Reloading?Mathf.Sin(Mathf.PI*ReloadProgress):0;
+                weapon.transform.localPosition=weaponHome+new Vector3(0,recoil*.009f-reloadPose*.025f,-recoil*.032f);weapon.transform.localRotation=Quaternion.Euler(-recoil*6,180,reloadPose*22);
             }
             if(Time.unscaledTime>=uiClock){uiClock=Time.unscaledTime+.1f;hud.Refresh();}
         }
@@ -163,7 +169,7 @@ namespace RiftDefense.Game
         public bool IsSpawnSafe(Vector3 point)
         {
             if(arCamera==null)return false;Vector3 d=point-arCamera.transform.position;float distance=d.magnitude;
-            return distance>.75f&&!(distance<1.5f&&Vector3.Dot(d.normalized,arCamera.transform.forward)>.8f);
+            return distance>Balance.portalMinCameraDistance&&!(distance<1.5f&&Vector3.Dot(d.normalized,arCamera.transform.forward)>.8f);
         }
         public async void StartWave()
         {
@@ -200,7 +206,7 @@ namespace RiftDefense.Game
                 if(portal!=null)
                 {
                     int type=spawnQueue[spawnIndex++];var obj=Pool.Take(catalog.enemies[type],portal.transform.position+portal.transform.forward*.15f,portal.transform.rotation);
-                    var enemy=obj.GetComponent<RiftEnemy>();enemy.Initialize(this,type);Enemies.Add(enemy);Effects.Burst(obj.transform.position,new Color(.7f,.2f,1),.25f);spawnClock=Balance.spawnInterval;
+                    var enemy=obj.GetComponent<RiftEnemy>();enemy.Initialize(this,type);Enemies.Add(enemy);Effects.Burst(obj.transform.position,new Color(.7f,.2f,1),.25f);spawnClock=Balance.spawnInterval*Balance.waves[Wave-1].cadence;
                 }
             }
             if(spawnIndex>=spawnQueue.Count&&Enemies.Count==0)

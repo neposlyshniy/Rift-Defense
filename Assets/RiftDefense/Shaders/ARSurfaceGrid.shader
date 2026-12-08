@@ -6,6 +6,8 @@ Shader "Rift Defense/AR Surface Grid"
         _FillColor ("Fill Color (unused)", Color) = (0, 0, 0, 0)
         _GridSize ("Cell Size (meters)", Float) = 0.1
         _PlaneAlpha ("Plane Alpha", Range(0,1)) = 1
+        _FocusPosition ("Selected point in plane coordinates", Vector) = (0,0,0,0)
+        _FocusRadius ("Highlight radius in meters", Float) = 0.85
     }
     SubShader
     {
@@ -28,6 +30,8 @@ Shader "Rift Defense/AR Surface Grid"
                 half4 _FillColor;
                 float _GridSize;
                 float _PlaneAlpha;
+                float4 _FocusPosition;
+                float _FocusRadius;
             CBUFFER_END
             Varyings Vert(Attributes input)
             {
@@ -47,7 +51,8 @@ Shader "Rift Defense/AR Surface Grid"
                 half4 color = _GridColor;
                 // Native ARPlaneMeshGenerator triangulates only the actual boundary vertices.
                 // No legacy UV2/center-vertex feathering: geometry itself clips the grid to ARPlane.boundary.
-                color.a *= _PlaneAlpha * gridLine * fade;
+                half selectedArea = 1-smoothstep(_FocusRadius*.65, _FocusRadius, distance(input.planePosition,_FocusPosition.xy));
+                color.a *= _PlaneAlpha * gridLine * fade * selectedArea * .72;
                 clip(color.a - 0.01);
                 return color;
             }

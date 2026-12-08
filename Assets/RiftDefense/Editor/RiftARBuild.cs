@@ -75,7 +75,7 @@ namespace RiftDefense.Editor
             else
             {
                 var serialized = new SerializedObject(placement);
-                foreach (var field in new[] { "planeManager", "raycastManager", "anchorManager", "cameraManager", "arCamera", "testObjectPrefab", "statusText", "stageText", "planeCountText", "finishScanningButton", "confirmPlacementButton", "diagnostics" })
+                foreach (var field in new[] { "planeManager", "raycastManager", "anchorManager", "cameraManager", "arCamera", "testObjectPrefab", "statusText", "stageText", "planeCountText", "confirmPlacementButton", "diagnostics" })
                     if (serialized.FindProperty(field)?.objectReferenceValue == null) errors.Add("Placement reference missing: " + field);
             }
             var camera = origin == null ? null : origin.Camera;
@@ -143,6 +143,8 @@ namespace RiftDefense.Editor
             if(catalog.turrets==null||catalog.turrets.Length!=3||catalog.turrets.Any(x=>x==null))errors.Add("Expected three turret prefabs.");
             if(new[]{catalog.core,catalog.blaster,catalog.portal,catalog.projectile,catalog.effect}.Any(x=>x==null))errors.Add("Missing core, blaster, portal, projectile or effects prefab.");
             if(catalog.core!=null&&catalog.core.GetComponent<RiftEntity>()==null)errors.Add("Core must have working health.");
+            if(new[]{catalog.preparationMusic,catalog.bossMusic,catalog.repairSound}.Any(x=>x==null))errors.Add("Missing 0.5.0 phase music/repair audio.");
+            if(catalog.musicGroup==null||catalog.effectsGroup==null)errors.Add("Missing Music/Effects AudioMixer routing.");
             if(game.HUD==null)errors.Add("Missing game HUD.");
             else
             {

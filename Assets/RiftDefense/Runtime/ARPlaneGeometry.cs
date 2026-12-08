@@ -21,7 +21,7 @@ namespace RiftDefense.AR
             plane.trackingState != TrackingState.None && Area(plane.boundary) > .0001f;
 
         public static bool IsHorizontalPlacementSurface(ARPlane plane) => IsTrackedSurface(plane) &&
-            plane.alignment == PlaneAlignment.HorizontalUp;
+            plane.alignment == PlaneAlignment.HorizontalUp && Vector3.Dot(plane.transform.up,Vector3.up)>=Mathf.Cos(10f*Mathf.Deg2Rad);
 
         public static float Area(NativeArray<Vector2> polygon)
         {

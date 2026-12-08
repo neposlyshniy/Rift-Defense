@@ -21,13 +21,14 @@ namespace RiftDefense.Game
             bool enraged=Type==3&&Entity.Health<Entity.MaxHealth*.5f;
             if(distance>stats.range)
             {
-                Vector3 velocity=to.normalized*stats.speed*(enraged?1.25f:1f);
+                Vector3 velocity=to.normalized*stats.speed*game.Balance.waves[Mathf.Clamp(game.Wave-1,0,game.Balance.waves.Length-1)].speed*(enraged?game.Balance.bossEnrageSpeed:1f)*(Type==0&&Mathf.Sin(age*2.2f+seed)>.4f?game.Balance.scoutSurge:1);
+                if(Type==1||Type==3)velocity+=Vector3.Cross(to.normalized,Vector3.up)*(Mathf.Sin(age*2+seed)*game.Balance.assaultStrafe);
                 velocity+=Vector3.up*(Mathf.Sin(age*2+seed)*.035f);
                 transform.position=game.World.FlightStep(transform.position,transform.position+velocity*dt,Entity.radius);
             }
             if(distance<=stats.range+.1f&&attackClock<=0)
             {
-                attackClock=stats.attackInterval*(enraged?.65f:1f);phaseDamage=stats.damage;
+                attackClock=stats.attackInterval*(enraged?game.Balance.bossEnrageCadence:1f);phaseDamage=stats.damage;
                 game.LaunchProjectile(Entity.Aim,target,phaseDamage,1.8f,0,false);
                 game.Audio.Play(Type==3?game.Catalog.rocket:game.Catalog.laser,Entity.Aim,Type==3?.5f:.22f);
                 if(enraged)

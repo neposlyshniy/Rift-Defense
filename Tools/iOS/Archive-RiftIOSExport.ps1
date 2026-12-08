@@ -1,3 +1,4 @@
+param([string]$AssetName)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $iosRoot=Join-Path $projectRoot 'Builds\iOS'
@@ -5,7 +6,9 @@ $source=Join-Path $iosRoot 'Xcode'
 $report=Get-Content -LiteralPath (Join-Path $iosRoot 'export-result.json') -Raw|ConvertFrom-Json
 if($report.result -ne 'Succeeded' -or !(Test-Path -LiteralPath (Join-Path $source 'Unity-iPhone.xcodeproj'))){throw 'Successful Xcode export required'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$destination=Join-Path $iosRoot 'RiftDefense-Xcode.zip'
+if(!$AssetName){$AssetName="RiftDefense-Xcode-$($report.version)-$([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')).zip"}
+if($AssetName -notmatch '^RiftDefense-Xcode[-_A-Za-z0-9.]*\.zip$'){throw 'Invalid export asset name'}
+$destination=Join-Path $iosRoot $AssetName
 $stream=[IO.File]::Open($destination,[IO.FileMode]::Create)
 $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create)
 try{

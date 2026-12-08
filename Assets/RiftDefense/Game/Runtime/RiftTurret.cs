@@ -33,13 +33,13 @@ namespace RiftDefense.Game
         public bool Upgrade()
         {
             if(Level>=3||!Entity.Alive)return false;int cost=game.Balance.UpgradeCost(Type,Level);if(!game.TrySpend(cost))return false;
-            Invested+=cost;Level++;Entity.ResizeHealth(game.Balance.turrets[Type].health*game.Balance.LevelMultiplier(Level));RefreshLevel();game.Audio.Play(game.Catalog.upgrade,Entity.Aim,.7f);return true;
+            Invested+=cost;Level++;Entity.ResizeHealth(game.Balance.turrets[Type].health*game.Balance.LevelMultiplier(Level));RefreshLevel();game.Effects.Burst(Entity.Aim,Color.cyan,.24f);game.HUD.Notify("Турель улучшена");game.Audio.Play(game.Catalog.upgrade,Entity.Aim,.7f);return true;
         }
         void RefreshLevel(){if(levelIndicators!=null)for(int i=0;i<levelIndicators.Length;i++)if(levelIndicators[i]!=null)levelIndicators[i].SetActive(i<Level);}
         public bool Repair()
         {
             if(!Entity.Alive||Entity.Health>=Entity.MaxHealth-.01f)return false;int cost=game.Balance.RepairCost(Type,Entity.MaxHealth-Entity.Health,Entity.MaxHealth);
-            if(!game.TrySpend(cost))return false;Entity.Repair();game.Audio.Play(game.Catalog.build,Entity.Aim,.5f);return true;
+            if(!game.TrySpend(cost))return false;Entity.Repair();game.Effects.Burst(Entity.Aim,new Color(.25f,1,.65f),.2f);game.HUD.Notify("Турель восстановлена");game.Audio.Play(game.Catalog.repairSound,Entity.Aim,.5f);return true;
         }
         public void Sell(){if(!Entity.Alive||!game.CanSimulate)return;game.AddEnergy(Mathf.FloorToInt(Invested*.6f));game.RemoveTurret(this,false);}
     }

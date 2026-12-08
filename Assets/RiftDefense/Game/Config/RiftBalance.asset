@@ -16,91 +16,114 @@ MonoBehaviour:
   coreHalfExtent: 0.12
   turretHalfExtent: 0.105
   boundaryMargin: 0.02
-  startingEnergy: 360
+  coreBodyHeight: 0.29
+  turretBodyHeight: 0.24
+  startingEnergy: 90
   maxActiveEnemies: 16
   magazine: 14
-  playerDamage: 24
+  playerDamage: 30
   shotInterval: 0.18
   reloadSeconds: 1.6
   spawnInterval: 1.05
+  upgradeDamage: 0.25
+  upgradeCostBase: 0.8
+  upgradeCostStep: 0.25
+  repairCostFraction: 0.65
+  scoutSurge: 1.35
+  assaultStrafe: 0.12
+  bossEnrageSpeed: 1.35
+  bossEnrageCadence: 0.6
+  portalMinCoreDistance: 1.65
+  portalMinCameraDistance: 0.9
+  portalMinSeparation: 0.9
   minCoreScale: 0.7
   maxCoreScale: 1.4
   minTurretScale: 0.8
   maxTurretScale: 1.2
   enemies:
   - title: "\u0420\u0430\u0437\u0432\u0435\u0434\u0447\u0438\u043A"
-    health: 48
-    speed: 0.5
-    damage: 6
-    attackInterval: 1.5
-    range: 0.65
-    reward: 12
+    health: 54
+    speed: 0.62
+    damage: 8
+    attackInterval: 1.4
+    range: 0.55
+    reward: 5
   - title: "\u0428\u0442\u0443\u0440\u043C\u043E\u0432\u0438\u043A"
-    health: 105
-    speed: 0.32
-    damage: 11
-    attackInterval: 1.8
-    range: 0.9
-    reward: 22
+    health: 110
+    speed: 0.4
+    damage: 12
+    attackInterval: 1.6
+    range: 0.85
+    reward: 9
   - title: "\u0422\u044F\u0436\u0451\u043B\u044B\u0439 \u0440\u043E\u0431\u043E\u0442"
-    health: 230
+    health: 210
+    speed: 0.25
+    damage: 22
+    attackInterval: 2.1
+    range: 0.95
+    reward: 15
+  - title: "\u041A\u043E\u043C\u0430\u043D\u0434\u0438\u0440 \u0440\u0430\u0437\u043B\u043E\u043C\u0430"
+    health: 1000
     speed: 0.2
-    damage: 21
-    attackInterval: 2.2
-    range: 1.05
-    reward: 38
-  - title: "\u0420\u0410\u0417\u041B\u041E\u041C / \u041A\u043E\u043C\u0430\u043D\u0434\u0438\u0440"
-    health: 1100
-    speed: 0.16
-    damage: 25
-    attackInterval: 2.3
-    range: 1.3
-    reward: 150
+    damage: 26
+    attackInterval: 1.8
+    range: 1.15
+    reward: 60
   turrets:
-  - title: "\u041F\u0443\u043B\u0435\u043C\u0451\u0442\u043D\u0430\u044F"
+  - title: "\u0421\u0442\u0440\u0430\u0436"
     cost: 90
-    health: 150
-    damage: 9
-    interval: 0.23
-    range: 2.7
+    health: 90
+    damage: 6
+    interval: 0.38
+    range: 1.75
     splash: 0
-  - title: "\u041B\u0430\u0437\u0435\u0440\u043D\u0430\u044F"
-    cost: 140
-    health: 125
-    damage: 34
-    interval: 0.8
-    range: 3.4
+  - title: "\u041F\u0440\u0438\u0437\u043C\u0430"
+    cost: 150
+    health: 85
+    damage: 24
+    interval: 1.2
+    range: 2.2
     splash: 0
-  - title: "\u0420\u0430\u043A\u0435\u0442\u043D\u0430\u044F"
-    cost: 200
-    health: 185
-    damage: 65
-    interval: 2.3
-    range: 3.8
-    splash: 0.55
+  - title: "\u0411\u0430\u0441\u0442\u0438\u043E\u043D"
+    cost: 210
+    health: 130
+    damage: 55
+    interval: 3.3
+    range: 2.65
+    splash: 0.45
   waves:
-  - scouts: 7
+  - scouts: 8
     assaults: 0
     heavies: 0
     boss: 0
-    reward: 65
-  - scouts: 7
-    assaults: 4
+    reward: 18
+    cadence: 1.65
+    speed: 1
+  - scouts: 6
+    assaults: 5
     heavies: 0
     boss: 0
-    reward: 85
+    reward: 22
+    cadence: 1.35
+    speed: 1.04
   - scouts: 8
-    assaults: 5
+    assaults: 6
     heavies: 2
     boss: 0
-    reward: 110
-  - scouts: 10
-    assaults: 7
+    reward: 28
+    cadence: 1.13
+    speed: 1.08
+  - scouts: 8
+    assaults: 8
     heavies: 4
     boss: 0
-    reward: 145
+    reward: 34
+    cadence: 0.97
+    speed: 1.12
   - scouts: 9
-    assaults: 7
+    assaults: 8
     heavies: 5
     boss: 1
-    reward: 200
+    reward: 45
+    cadence: 0.85
+    speed: 1.16
