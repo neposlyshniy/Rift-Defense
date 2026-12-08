@@ -26,6 +26,25 @@ namespace RiftDefense.Editor
   static Image Bar(Transform p,string n,Vector2 a,Vector2 pos,Vector2 size,Color? color=null){var r=Rect(p,n,a,pos,size);Flat(r,new Color(.1f,.19f,.24f));var f=Full(r,"Fill");var img=Flat(f,color??Cyan);img.type=Image.Type.Filled;img.fillMethod=Image.FillMethod.Horizontal;return img;}
   static RectTransform Screen(Transform p,string n,string index,string title){var r=Full(p,n);Flat(r,new Color(.008f,.018f,.035f,.96f),true);r.gameObject.AddComponent<CanvasGroup>();r.gameObject.AddComponent<RiftScreenReveal>();Text(r,"Section",index,19,TL,new Vector2(385,-55),new Vector2(690,30),color:Cyan);Text(r,"Title",title,48,TL,new Vector2(405,-125),new Vector2(730,76));Flat(Rect(r,"Rule",TL,new Vector2(640,-180),new Vector2(1130,1)),new Color(.18f,.6f,.7f,.4f));return r;}
   static Slider Slider(Transform p,string n,string title,Vector2 pos){Text(p,n+" label",title,23,C,pos+new Vector2(0,42),new Vector2(520,36),color:Muted);var r=Rect(p,n,C,pos,new Vector2(520,38));Flat(r,new Color(.02f,.06f,.1f),true);var s=r.gameObject.AddComponent<Slider>();s.minValue=0;s.maxValue=1;var track=Full(r,"Track");track.offsetMin=new Vector2(10,15);track.offsetMax=new Vector2(-10,-15);Flat(track,new Color(.13f,.23f,.3f));var f=Full(track,"Fill");Flat(f,Cyan);s.fillRect=f;var area=Full(r,"Handle area");area.offsetMin=new Vector2(10,0);area.offsetMax=new Vector2(-10,0);var h=Rect(area,"Handle",BL,Vector2.zero,new Vector2(18,34));var image=Flat(h,Color.white,true);s.handleRect=h;s.targetGraphic=image;return s;}
+  public static void AddDifficultyScreen(RiftHUD h,TMP_FontAsset sourceFont)
+  {
+   if(h==null||sourceFont==null||h.difficultyPanel!=null)throw new Exception("Difficulty screen requires an unmodified HUD and font");
+   font=sourceFont;var safe=h.transform.Find("Safe Area");if(safe==null)throw new Exception("Existing Safe Area absent");
+   var screen=Screen(safe,"Difficulty selection","СЕССИЯ / СЛОЖНОСТЬ","ВЫБЕРИТЕ СЛОЖНОСТЬ");h.difficultyPanel=screen.gameObject;
+   Text(screen,"Hint","Выберите режим перед размещением ядра",25,C,new Vector2(0,275),new Vector2(1400,55),TextAlignmentOptions.Center,Muted);
+   h.difficultyChoices=new Button[3];
+   for(int i=0;i<3;i++)
+   {
+    var profile=RiftDifficultyProfile.For((RiftDifficulty)i);float x=(i-1)*510;
+    var card=Rect(screen,"Difficulty card "+i,C,new Vector2(x,45),new Vector2(475,325));Plate(card);
+    h.difficultyChoices[i]=Btn(card,"Select "+profile.Title,profile.Title,C,new Vector2(0,90),new Vector2(435,80),true);
+    Text(card,"Description",profile.Description,23,C,new Vector2(0,-35),new Vector2(425,150),TextAlignmentOptions.Center,Muted);
+   }
+   h.difficultyDescription=Text(screen,"Selected","Выбрано: Нормально",25,C,new Vector2(0,-175),new Vector2(1000,50),TextAlignmentOptions.Center,Cyan);
+   h.backDifficulty=Btn(screen,"Return menu","Главное меню",C,new Vector2(-270,-310),new Vector2(470,86));
+   h.confirmDifficulty=Btn(screen,"Begin session","НАЧАТЬ ИГРУ",C,new Vector2(270,-310),new Vector2(470,86),true,RiftGlyphKind.Chevron);
+   screen.gameObject.SetActive(false);
+  }
   public static RiftHUD Build(RiftCatalog catalog)
   {
    if(catalog==null||catalog.font==null)throw new Exception("Catalog/font absent");font=catalog.font;
@@ -38,7 +57,7 @@ namespace RiftDefense.Editor
    Glyph(combat,RiftGlyphKind.Target,Vector2.zero,new Vector2(32,32));h.hitMarker=Text(combat,"Hit marker","×",38,C,Vector2.zero,new Vector2(50,50),TextAlignmentOptions.Center,Cyan).gameObject;
    h.fire=Btn(combat,"Fire","",BR,new Vector2(-152,183),new Vector2(174,174),true,RiftGlyphKind.Fire);h.fire.GetComponentInChildren<RiftGlyph>().rectTransform.anchoredPosition=Vector2.zero;h.fire.GetComponentInChildren<RiftGlyph>().rectTransform.sizeDelta=new Vector2(76,76);
    h.reload=Btn(combat,"Reload","",BR,new Vector2(-337,120),new Vector2(90,90),false,RiftGlyphKind.Reload);h.reload.GetComponentInChildren<RiftGlyph>().rectTransform.anchoredPosition=Vector2.zero;
-   h.ammoText=Text(combat,"Magazine","14 / 14",27,BR,new Vector2(-154,66),new Vector2(210,40),TextAlignmentOptions.Center);h.reloadFill=Bar(combat,"Reload progress",BR,new Vector2(-154,37),new Vector2(160,4));
+   h.ammoText=Text(combat,"Magazine",catalog.balance.magazine+" / "+catalog.balance.magazine,27,BR,new Vector2(-154,66),new Vector2(210,40),TextAlignmentOptions.Center);h.reloadFill=Bar(combat,"Reload progress",BR,new Vector2(-154,37),new Vector2(160,4));
    h.buildToggle=Btn(combat,"Build","ОБОРОНА",BL,new Vector2(155,102),new Vector2(260,90),false,RiftGlyphKind.Build);h.startWave=Btn(combat,"Start wave","НАЧАТЬ ВОЛНУ",new Vector2(.5f,0),new Vector2(0,82),new Vector2(360,80),true,RiftGlyphKind.Chevron);
    var boss=Rect(combat,"Commander",new Vector2(.5f,1),new Vector2(0,-163),new Vector2(530,65));Plate(boss,edge:Violet);h.bossPanel=boss.gameObject;h.bossText=Text(boss,"Commander name","",19,C,new Vector2(0,10),new Vector2(490,30),TextAlignmentOptions.Center,Violet);h.bossFill=Bar(boss,"Boss health",C,new Vector2(0,-17),new Vector2(480,4),Violet);
    var choices=Rect(combat,"Arsenal",BL,new Vector2(385,280),new Vector2(720,230));Plate(choices,true);h.buildChoices=choices.gameObject;Text(choices,"Header","ОБОРОНА / ПОСТРОИТЬ",20,new Vector2(.5f,1),new Vector2(0,-30),new Vector2(650,36),color:Cyan);h.turretChoices=new Button[3];for(int i=0;i<3;i++){h.turretChoices[i]=Btn(choices,"Turret "+i,"",C,new Vector2((i-1)*228,-20),new Vector2(212,128));Text(h.turretChoices[i].transform,"Label","",23,C,Vector2.zero,new Vector2(190,100),TextAlignmentOptions.Center);}
@@ -58,8 +77,10 @@ namespace RiftDefense.Editor
    var pause=Screen(safe,"Paused","СЕССИЯ / ПРИОСТАНОВЛЕНА","ПАУЗА");h.pausePanel=pause.gameObject;Text(pause,"Hint","Вернитесь в бой, когда будете готовы.",25,C,new Vector2(0,205),new Vector2(760,55),TextAlignmentOptions.Center,Muted);h.resume=Btn(pause,"Resume","ПРОДОЛЖИТЬ",C,new Vector2(0,60),new Vector2(560,88),true,RiftGlyphKind.Chevron);h.settingsPause=Btn(pause,"Settings","Настройки",C,new Vector2(0,-65),new Vector2(560,78));h.menuPause=Btn(pause,"Return menu","Завершить сессию",C,new Vector2(0,-180),new Vector2(560,78));
    var result=Screen(safe,"Session result","ПРОТОКОЛ / ОТЧЁТ"," ");h.resultPanel=result.gameObject;Glyph(result,RiftGlyphKind.Core,new Vector2(0,315),new Vector2(110,110));h.resultTitle=Text(result,"Result","",52,C,new Vector2(0,185),new Vector2(1500,100),TextAlignmentOptions.Center,Cyan);h.resultStats=Text(result,"Statistics","",27,C,new Vector2(0,-40),new Vector2(950,300),TextAlignmentOptions.Center,Muted);h.restart=Btn(result,"Restart","НОВАЯ СЕССИЯ",C,new Vector2(-255,-310),new Vector2(470,86),true);h.menuResult=Btn(result,"Main menu","Главное меню",C,new Vector2(255,-310),new Vector2(470,86));
    var overlay=Full(safe,"AR Overlay");var warning=Rect(overlay,"Warning",new Vector2(.5f,1),new Vector2(0,-284),new Vector2(870,100));Plate(warning,edge:new Color(1,.47f,.2f,.8f));Text(warning,"Message","",22,C,Vector2.zero,new Vector2(810,80),TextAlignmentOptions.Center,new Color(1,.72f,.45f));Text(overlay,"FPS","",18,TR,new Vector2(-310,-125),new Vector2(420,36),TextAlignmentOptions.Right,Muted);Btn(overlay,"Telemetry toggle","AR / ДАННЫЕ",TR,new Vector2(-300,-180),new Vector2(240,56));var telemetry=Rect(overlay,"Telemetry",TR,new Vector2(-420,-480),new Vector2(730,510));Plate(telemetry,true);Text(telemetry,"Data","",19,C,Vector2.zero,new Vector2(680,470));warning.gameObject.SetActive(false);telemetry.gameObject.SetActive(false);
-   foreach(var panel in new[]{settings,pause,result,combat,setup})panel.gameObject.SetActive(false);overlay.gameObject.SetActive(false);return h;
+   AddDifficultyScreen(h,catalog.font);foreach(var panel in new[]{settings,pause,result,combat,setup})panel.gameObject.SetActive(false);overlay.gameObject.SetActive(false);return h;
   }
  }
 }
+
+
 

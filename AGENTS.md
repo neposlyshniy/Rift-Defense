@@ -86,10 +86,17 @@ This section is managed by KitWright MCP for Unity. Everything between the begin
 - Keep health bars inactive in prefabs and Awake, including the uninitialized core placement preview. Enable them only through existing damage/selection presentation.
 - Body damage flash excludes health bar renderers. Clear MaterialPropertyBlocks and transient timers on disable/reinitialization; preserve child model geometry and AR Anchor transforms.
 - Settings must not display a target-FPS label. Keep the 60 FPS policy and measured FPS in technical diagnostics.
-- Keep the working 0.5.0 IPA at Builds/iOS/RiftDefense-0.5.0-Backup.ipa. Current build is Builds/iOS/RiftDefense.ipa. Older IPA deletion is allowed only after verified replacement and the owner's explicit instruction; never delete Git history or source.
+- Keep the previous backup explicitly requested by the owner; for 0.5.2 this is Builds/iOS/RiftDefense-0.5.1-Backup.ipa. Remove the older 0.5.0 IPA only after verified 0.5.2 replacement. Current build is Builds/iOS/RiftDefense.ipa. Older IPA deletion is allowed only after verified replacement and the owner's explicit instruction; never delete Git history or source.
 
 ## Clean iOS install folder
 
 - Builds/iOS is the user-facing install folder. After a successful build, leave only RiftDefense.ipa (current) and the explicitly requested previous-version backup IPA there.
 - Move ZIP inputs/artifacts, Xcode exports, logs and JSON metadata to the sibling Builds/iOS-Service/<version> directory after verification; update report links. Preserve all sources and Git history.
 - Build tools still use Builds/iOS as a temporary staging location. For each new version, regenerate export and archive metadata first, then tidy after receiving the verified IPA. Archived metadata may contain historical paths and must not be blindly reused.
+
+## Rift Defense 0.5.2
+
+- Difficulty profiles multiply immutable 0.5.1 enemy/reward baselines; preserve prices, start energy, refunds, waves and boss logic. Default Normal, saved selection, current session difficulty fixed at confirmation.
+- Magazine 20; reload 1.2 seconds. Preserve weapon damage/rate/assets. Reload pose uses normalized progress; existing clip tempo is 1.6/reloadSeconds.
+- Portal layouts sample bounded angle/radius/height in the original confirmed arena frame. Enforce conservative geometry separation and core/camera/turret clearance, including later construction. Do not teleport open anchors; await old portal closure before a new wave layout.
+

@@ -14,6 +14,7 @@ namespace RiftDefense.Game
         public Button confirmBuild,cancelBuild,rotateBuildLeft,rotateBuildRight,scaleBuildDown,scaleBuildUp,upgrade,repair,sell,closeManage;
         public Button rotateCoreLeft,rotateCoreRight,scaleCoreDown,scaleCoreUp;
         public Button[] turretChoices,qualityChoices;public Slider musicSlider,effectsSlider,masterSlider;public Toggle diagnosticsToggle;public Image reloadFill;
+        public GameObject difficultyPanel;public Button[] difficultyChoices;public Button confirmDifficulty,backDifficulty;public TMP_Text difficultyDescription;
         RiftGame game;float toastUntil,hitUntil,damageUntil;bool choicesVisible;int selectedQuality;
         public bool FireHeld {get;set;}
         public void Initialize(RiftGame game)
@@ -22,7 +23,9 @@ namespace RiftDefense.Game
             if(version!=null&&version.TryGetComponent<TMP_Text>(out var label))
                 label.text="AR / "+Application.version+"   ·   "+(Application.isEditor?"XR SIMULATION":Application.platform==RuntimePlatform.IPhonePlayer?"iOS":"ANDROID");
             if(Application.platform==RuntimePlatform.IPhonePlayer)quit.gameObject.SetActive(false);
-            this.game=game;Bind(start,game.StartGame);Bind(settingsMenu,game.OpenSettings);Bind(quit,game.Quit);
+            this.game=game;Bind(start,game.OpenDifficultySelection);Bind(settingsMenu,game.OpenSettings);Bind(quit,game.Quit);
+            for(int i=0;i<difficultyChoices.Length;i++){int index=i;Bind(difficultyChoices[i],()=>game.SelectDifficulty((RiftDifficulty)index));}
+            Bind(confirmDifficulty,game.ConfirmDifficulty);Bind(backDifficulty,game.ReturnToMenu);
             Bind(resume,game.Resume);Bind(settingsPause,game.OpenSettings);Bind(menuPause,game.ReturnToMenu);
             Bind(restart,game.StartGame);Bind(menuResult,game.ReturnToMenu);Bind(backSettings,game.CloseSettings);Bind(pauseGame,game.Pause);
             Bind(reload,game.Reload);Bind(buildToggle,()=>{choicesVisible=!choicesVisible;game.Construction.Cancel();game.Construction.Deselect();Refresh();});
@@ -48,16 +51,17 @@ namespace RiftDefense.Game
         public void DamageFlash(){damageUntil=Time.unscaledTime+.28f;}
         public void RefreshSettings(){masterSlider.SetValueWithoutNotify(RiftSettings.Master);diagnosticsToggle.SetIsOnWithoutNotify(RiftSettings.Diagnostics);musicSlider.SetValueWithoutNotify(RiftSettings.Music);effectsSlider.SetValueWithoutNotify(RiftSettings.Effects);selectedQuality=RiftSettings.Quality;RefreshQualityLabel();}
         void RefreshQualityLabel(){Text(qualityText,"Качество: "+new[]{"НИЗКОЕ","СРЕДНЕЕ","ВЫСОКОЕ"}[selectedQuality]);for(int i=0;i<qualityChoices.Length;i++)qualityChoices[i].interactable=i!=selectedQuality;}
+        public void RefreshDifficulty(){Text(difficultyDescription,"Выбрано: "+RiftDifficultyProfile.For(game.SelectedDifficulty).Title);for(int i=0;i<difficultyChoices.Length;i++)difficultyChoices[i].interactable=i!=(int)game.SelectedDifficulty;}
         public void SaveSettings(){RiftSettings.Save(musicSlider.value,effectsSlider.value,selectedQuality);}
         public void Refresh()
         {
             if(game==null)return;var phase=game.Phase;bool combat=game.IsCombatPhase;bool building=game.Construction.Active;var selected=game.Construction.Selected;
-            Show(menuPanel,phase==RiftPhase.Menu);Show(settingsPanel,phase==RiftPhase.Settings);Show(pausePanel,phase==RiftPhase.Paused);Show(resultPanel,phase==RiftPhase.Victory||phase==RiftPhase.Defeat);
+            Show(difficultyPanel,phase==RiftPhase.Difficulty);Show(menuPanel,phase==RiftPhase.Menu);Show(settingsPanel,phase==RiftPhase.Settings);Show(pausePanel,phase==RiftPhase.Paused);Show(resultPanel,phase==RiftPhase.Victory||phase==RiftPhase.Defeat);
             Show(combatPanel,combat);Show(setupPanel,phase==RiftPhase.ARSetup&&game.Placement.Stage==ARSetupStage.Placement);Show(pauseGame.gameObject,phase==RiftPhase.ARSetup||combat);
             Show(buildChoices,combat&&choicesVisible&&!building&&selected==null);Show(buildControls,combat&&building);Show(managePanel,combat&&selected!=null&&!building);
             Show(fire.gameObject,combat&&!building&&selected==null);Show(reload.gameObject,combat&&!building&&selected==null);
             Show(startWave.gameObject,phase==RiftPhase.Preparation&&!building&&selected==null&&!choicesVisible);
-            startWave.interactable=game.CanSimulate&&!game.PortalBusy;buildToggle.interactable=game.CanSimulate;
+            startWave.interactable=game.CanSimulate&&!game.PortalBusy&&game.Portals.Count==0;buildToggle.interactable=game.CanSimulate;
             confirmBuild.interactable=game.Construction.Valid&&!game.Construction.Busy&&game.CanSimulate;
             fire.interactable=game.CanShoot;reload.interactable=game.CanShoot&&!game.Reloading&&game.Ammo<game.Balance.magazine;
             Text(energyText,game.Energy.ToString());Text(waveText,"ВОЛНА  "+Mathf.Max(1,game.Wave)+" / 5   •   ЦЕЛИ  "+game.Remaining);
@@ -84,4 +88,5 @@ namespace RiftDefense.Game
         }
     }
 }
+
 

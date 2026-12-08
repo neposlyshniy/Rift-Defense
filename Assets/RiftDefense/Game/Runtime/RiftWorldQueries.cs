@@ -24,43 +24,46 @@ namespace RiftDefense.Game
             float height=game.Balance.turretBodyHeight*halfExtent/game.Balance.turretHalfExtent;
             if(game.Core!=null&&Near(position,halfExtent,height,game.Core.transform.position,game.Core.radius*game.Core.transform.lossyScale.x,game.Balance.coreBodyHeight*game.Core.transform.lossyScale.y))return true;
             foreach(var turret in game.Turrets)if(turret!=null&&turret.Entity.Alive&&Near(position,halfExtent,height,turret.transform.position,turret.Entity.radius*turret.transform.lossyScale.x,game.Balance.turretBodyHeight*turret.transform.lossyScale.y))return true;
+            // Construction also respects already anchored portals, so later turrets cannot intersect them.
+            float objectRadius=Mathf.Sqrt(halfExtent*halfExtent*2+height*height*.25f);
+            foreach(var portal in game.Portals)if(portal!=null&&!portal.IsClosed&&!RiftPortalLayout.ClearOfObject(portal.transform.position,position+Vector3.up*height*.5f,objectRadius))return true;
             return false;
         }
         static bool Near(Vector3 a,float ar,float ah,Vector3 b,float br,float bh)
         {return a.y<b.y+bh+.025f&&b.y<a.y+ah+.025f&&new Vector2(a.x-b.x,a.z-b.z).magnitude<1.42f*(ar+br)+.025f;}
+        System.Random portalRandom;int layoutStyle;float clusterAngle,clusterDistance;
+        readonly List<Vector3> previousLayout=new(3),currentLayout=new(3);
+        public void BeginPortalLayout(int? seed=null)
+        {
+            previousLayout.Clear();previousLayout.AddRange(currentLayout);currentLayout.Clear();
+            portalRandom=new System.Random(seed??UnityEngine.Random.Range(0,int.MaxValue));
+            layoutStyle=portalRandom.Next(4);clusterAngle=(float)(portalRandom.NextDouble()*100-50);clusterDistance=(float)(2.1+portalRandom.NextDouble()*.7);
+        }
         public bool PortalPose(int index,int total,out Pose pose)
         {
-            Refresh();Vector3 center=game.Core.Aim;float desired=(total<=1?0:Mathf.Lerp(-65,65,index/(float)(total-1)))+Mathf.Sin(game.Wave*1.7f)*7;float best=999;Vector3 chosen=Vector3.zero;bool found=false,wall=false;Quaternion wallRotation=Quaternion.identity;
-            foreach(var plane in planes)
+            Refresh();if(portalRandom==null)BeginPortalLayout();
+            bool found=false;float best=-1;Vector3 chosen=Vector3.zero;
+            // Every candidate is sampled freely; there are no left/centre/right slots.
+            for(int attempt=0;attempt<96;attempt++)
             {
-                if(!ARPlaneGeometry.IsTrackedSurface(plane)||plane.alignment!=PlaneAlignment.Vertical)continue;
-                Vector2 centroid=Vector2.zero;foreach(var vertex in plane.boundary)centroid+=vertex;centroid/=plane.boundary.Length;
-                Vector3 p=plane.transform.TransformPoint(new Vector3(centroid.x,0,centroid.y));p.y=center.y+.35f;
-                var local=plane.transform.InverseTransformPoint(p);
-                if(!ARPlaneGeometry.ContainsPoint(plane.boundary,new Vector2(local.x,local.z),.31f))continue;
-                p=plane.transform.TransformPoint(new Vector3(local.x,0,local.z));
-                Vector3 normal=plane.transform.up;if(Vector3.Dot(center-p,normal)<0)normal=-normal;p+=normal*.12f;
-                if(!ValidPortalPosition(p)||Vector3.Distance(p,center)>5)continue;
-                Vector3 d=p-center;float angle=Vector3.SignedAngle(game.ArenaForward,Vector3.ProjectOnPlane(d,Vector3.up),Vector3.up);float score=Mathf.Abs(Mathf.DeltaAngle(angle,desired));
-                if(score<best){best=score;chosen=p;found=true;wall=true;wallRotation=Quaternion.LookRotation(normal,Vector3.up);}
+                Vector3 p=RiftPortalLayout.Sample(portalRandom,attempt<64?layoutStyle:0,clusterAngle,clusterDistance,game.Core.transform.position,game.ArenaForward);
+                if(!ValidPortalPosition(p))continue;
+                bool repeated=false;foreach(var old in previousLayout)if(Vector3.Distance(old,p)<.3f){repeated=true;break;}if(repeated)continue;
+                float nearest=10;foreach(var portal in game.Portals)if(portal!=null)nearest=Mathf.Min(nearest,Vector3.Distance(p,portal.transform.position));
+                // The spread style maximises the nearest gap among random valid candidates.
+                if(layoutStyle==3&&game.Portals.Count>0){if(nearest<=best)continue;best=nearest;}
+                chosen=p;found=true;if(layoutStyle!=3||game.Portals.Count==0)break;
             }
-            if(!found)
-            {
-                // These are virtual fallback points, not claims that physical space is empty.
-                for(int attempt=0;attempt<24;attempt++)
-                {
-                    float angle=Mathf.Clamp(desired+((attempt/3)%2==0?1:-1)*(attempt/6)*9,-82,82);float distance=1.9f+(attempt%3)*.35f;
-                    Vector3 p=center+Quaternion.AngleAxis(angle,Vector3.up)*game.ArenaForward*distance+Vector3.up*(.25f+(index%2)*.3f);
-                    if(!ValidPortalPosition(p))continue;chosen=p;found=true;break;
-                }
-            }
-            pose=found?new Pose(chosen,wall?wallRotation:Quaternion.LookRotation(center-chosen,Vector3.up)):default;return found;
+            if(found)currentLayout.Add(chosen);
+            pose=found?new Pose(chosen,Quaternion.LookRotation(game.Core.Aim-chosen,Vector3.up)):default;return found;
         }
-        bool ValidPortalPosition(Vector3 p)
+        public bool ValidPortalPosition(Vector3 p)
         {
             if(!RiftArenaGeometry.InForwardZone(p,game.ArenaOrigin,game.Core.Aim,game.ArenaForward)||Vector3.Distance(p,game.Core.Aim)<game.Balance.portalMinCoreDistance||!game.IsSpawnSafe(p))return false;
-            foreach(var t in game.Turrets)if(t!=null&&Vector3.Distance(p,t.Entity.Aim)<.65f)return false;
-            foreach(var a in game.Portals)if(a!=null&&Vector3.Distance(p,a.transform.position)<game.Balance.portalMinSeparation)return false;
+            if(!RiftPortalLayout.ClearOfObject(p,game.Core.Aim,game.Core.radius*game.Core.transform.lossyScale.x))return false;
+            foreach(var t in game.Turrets)if(t!=null&&t.Entity.Alive&&!RiftPortalLayout.ClearOfObject(p,t.Entity.Aim,Mathf.Sqrt(t.Entity.radius*t.Entity.radius+game.Balance.turretBodyHeight*game.Balance.turretBodyHeight)*Mathf.Max(t.transform.lossyScale.x,t.transform.lossyScale.y)))return false;
+            float separation=RiftPortalLayout.Separation(game.Balance.portalMinSeparation);
+            foreach(var a in game.Portals)if(a!=null&&Vector3.Distance(p,a.transform.position)<separation)return false;
             return true;
         }
         public Vector3 FlightStep(Vector3 previous,Vector3 next,float radius)
@@ -82,3 +85,6 @@ namespace RiftDefense.Game
         }
     }
 }
+
+
+

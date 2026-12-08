@@ -7,7 +7,7 @@ using UnityEngine.XR.ARSubsystems;
 
 namespace RiftDefense.Game
 {
-    public enum RiftPhase { Menu,Settings,ARSetup,Preparation,Wave,Paused,Victory,Defeat }
+    public enum RiftPhase { Menu,Settings,ARSetup,Preparation,Wave,Paused,Victory,Defeat,Difficulty }
     [DefaultExecutionOrder(-250)]
     public sealed class RiftGame : MonoBehaviour
     {
@@ -28,6 +28,9 @@ namespace RiftDefense.Game
         public RiftWorldQueries World {get;private set;}public RiftConstruction Construction {get;private set;}
         public RiftPhase Phase {get;private set;}=RiftPhase.Menu;
         public RiftEntity Core {get;private set;}
+        public RiftDifficulty CurrentDifficulty {get;private set;}=RiftDifficulty.Normal;
+        public RiftDifficulty SelectedDifficulty {get;private set;}=RiftDifficulty.Normal;
+        public RiftDifficultyProfile DifficultyProfile=>RiftDifficultyProfile.For(CurrentDifficulty);
         public List<RiftEnemy> Enemies {get;}=new(32);public List<RiftTurret> Turrets {get;}=new(32);public List<RiftPortal> Portals {get;}=new(4);
         readonly List<RiftProjectile> projectiles=new(64);readonly List<int> spawnQueue=new(40);
         RiftPhase beforePause,settingsReturn;GameObject weapon;Vector3 weaponHome;int spawnIndex;float spawnClock,shotClock,reloadClock,recoil,elapsed;
@@ -39,7 +42,7 @@ namespace RiftDefense.Game
         public float ReloadProgress=>Reloading?1-Mathf.Clamp01(reloadClock/Balance.reloadSeconds):1;
         public int Remaining=>Enemies.Count+Mathf.Max(0,spawnQueue.Count-spawnIndex);
         public bool Reloading=>reloadClock>0;public float Elapsed=>elapsed;public bool PortalBusy=>portalBusy;
-        public bool SessionVisible=>Phase!=RiftPhase.Menu&&!(Phase==RiftPhase.Settings&&settingsReturn==RiftPhase.Menu);
+        public bool SessionVisible=>Phase!=RiftPhase.Menu&&Phase!=RiftPhase.Difficulty&&!(Phase==RiftPhase.Settings&&settingsReturn==RiftPhase.Menu);
         public bool IsCombatPhase=>Phase==RiftPhase.Preparation||Phase==RiftPhase.Wave;
         public bool TrackingReady=>ARSession.state==ARSessionState.SessionTracking&&!diagnostics.IsPhysicalPortrait&&placement.PlacedAnchor!=null&&placement.PlacedAnchor.trackingState==TrackingState.Tracking;
         public bool CanSimulate=>IsCombatPhase&&TrackingReady&&Core!=null&&Core.Alive;
@@ -53,7 +56,7 @@ namespace RiftDefense.Game
             var storage=new GameObject("Pooled game objects");storage.transform.SetParent(transform,false);Pool=new RiftPool(storage.transform);Effects=new RiftEffects(this);World=new RiftWorldQueries(this);
             Construction=gameObject.AddComponent<RiftConstruction>();Construction.Initialize(this);
             var audioObject=new GameObject("Rift audio listener");audioObject.transform.SetParent(transform,false);Audio=audioObject.AddComponent<RiftAudio>();Audio.Initialize(this);
-            hud.Initialize(this);SetSessionVisible(false);RiftSettings.Load();Energy=Balance.startingEnergy;Ammo=Balance.magazine;hud.Refresh();
+            hud.Initialize(this);SetSessionVisible(false);RiftSettings.Load();CurrentDifficulty=SelectedDifficulty=RiftSettings.Difficulty;Energy=Balance.startingEnergy;Ammo=Balance.magazine;hud.Refresh();
         }
         void Start(){RiftSettings.Apply();}
         void SetSessionVisible(bool visible)
@@ -62,6 +65,21 @@ namespace RiftDefense.Game
             if(!visible){placementRoot.SetActive(false);rigRoot.SetActive(false);sessionRoot.SetActive(false);}
             else {sessionRoot.SetActive(true);rigRoot.SetActive(true);placementRoot.SetActive(true);session.enabled=true;}
             legacyUI.SetActive(visible);menuCamera.gameObject.SetActive(!visible);menuStage.SetActive(false);
+        }
+        public void OpenDifficultySelection()
+        {
+            if(Phase!=RiftPhase.Menu)return;
+            SelectedDifficulty=RiftSettings.Difficulty;Phase=RiftPhase.Difficulty;hud.RefreshDifficulty();hud.Refresh();
+        }
+        public void SelectDifficulty(RiftDifficulty value)
+        {
+            if(Phase!=RiftPhase.Difficulty)return;
+            SelectedDifficulty=(RiftDifficulty)Mathf.Clamp((int)value,0,2);RiftSettings.SelectDifficulty(SelectedDifficulty);hud.RefreshDifficulty();
+        }
+        public void ConfirmDifficulty()
+        {
+            if(Phase!=RiftPhase.Difficulty)return;
+            CurrentDifficulty=SelectedDifficulty;StartGame();
         }
         public void StartGame()
         {
@@ -86,7 +104,7 @@ namespace RiftDefense.Game
             {
                 Core=placement.PlacedObject.GetComponent<RiftEntity>();if(Core==null){Debug.LogError("Core prefab lacks RiftEntity");return;}
                 ArenaOrigin=arCamera.transform.position;ArenaForward=Vector3.ProjectOnPlane(arCamera.transform.forward,Vector3.up).normalized;if(ArenaForward.sqrMagnitude<.5f)ArenaForward=Vector3.forward;
-                Core.Initialize(this,RiftEntityKind.Core,Balance.coreHealth);scanPanel.SetActive(false);Phase=RiftPhase.Preparation;
+                Core.Initialize(this,RiftEntityKind.Core,DifficultyProfile.CoreHealth);scanPanel.SetActive(false);Phase=RiftPhase.Preparation;
                 weapon=Instantiate(catalog.blaster,arCamera.transform,false);weapon.transform.localPosition=weaponHome=new Vector3(.105f,-.075f,.42f);weapon.transform.localRotation=Quaternion.Euler(0,180,0);
                 Audio.Play(catalog.build,Core.Aim,.6f);Audio.SetHum(true);hud.Notify("Ядро закреплено. Постройте турели и начните первую волну");hud.Refresh();
             }
@@ -129,7 +147,7 @@ namespace RiftDefense.Game
             Effects.Beam(muzzle,point,Color.cyan,.009f,.08f);if(hitEnemy)Audio.Play(catalog.impact,point,.35f);Audio.Play(catalog.shot,arCamera.transform.position,.4f,false);
         }
         public void Reload()
-        {if(!CanShoot||Reloading||Ammo>=Balance.magazine)return;reloadClock=Balance.reloadSeconds;hud.FireHeld=false;Audio.Play(catalog.reload,arCamera.transform.position,.65f,false);}
+        {if(!CanShoot||Reloading||Ammo>=Balance.magazine)return;reloadClock=Balance.reloadSeconds;hud.FireHeld=false;Audio.Play(catalog.reload,arCamera.transform.position,.65f,false,1.6f/Balance.reloadSeconds);}
         public bool TrySpend(int amount){if(!CanSimulate||amount<0||Energy<amount){hud.Notify("Недостаточно энергии или нет отслеживания");return false;}Energy-=amount;hud.Refresh();return true;}
         public void AddEnergy(int amount){Energy+=Mathf.Max(0,amount);hud.Notify("+"+amount+" энергии");}
         public void RegisterTurret(RiftTurret turret){Turrets.Add(turret);Built++;Effects.Burst(turret.Entity.Aim,Color.cyan,.3f);}
@@ -160,7 +178,7 @@ namespace RiftDefense.Game
             Vector3 position=entity.Aim;Effects.Burst(position,entity.Kind==RiftEntityKind.Core?Color.cyan:new Color(1,.3f,.04f),entity.Kind==RiftEntityKind.Boss?.8f:.35f);Audio.Play(catalog.explosion,position,.6f);
             if(entity.Kind==RiftEntityKind.Core){Finish(false);return;}
             if(entity.Kind==RiftEntityKind.Turret){RemoveTurret(entity.GetComponent<RiftTurret>(),true);return;}
-            var enemy=entity.GetComponent<RiftEnemy>();if(!Enemies.Remove(enemy))return;Kills++;AddEnergy(Balance.enemies[enemy.Type].reward);Pool.Return(entity.gameObject);
+            var enemy=entity.GetComponent<RiftEnemy>();if(!Enemies.Remove(enemy))return;Kills++;AddEnergy(DifficultyProfile.Reward(Balance.enemies[enemy.Type].reward));Pool.Return(entity.gameObject);
         }
         public void RemoveTurret(RiftTurret turret,bool destroyed)
         {if(turret==null||!Turrets.Remove(turret))return;if(Construction.Selected==turret)Construction.Deselect();RemoveAnchor(turret.Anchor);hud.Refresh();}
@@ -173,9 +191,9 @@ namespace RiftDefense.Game
         }
         public async void StartWave()
         {
-            if(Phase!=RiftPhase.Preparation||!CanSimulate||portalBusy||Wave>=Balance.waves.Length||Construction.Active)return;
+            if(Phase!=RiftPhase.Preparation||!CanSimulate||portalBusy||Portals.Count>0||Wave>=Balance.waves.Length||Construction.Active)return;
             Construction.Deselect();portalBusy=true;int epoch=Epoch;int nextWave=Wave+1;
-            foreach(var p in Portals)if(p!=null)RemoveAnchor(p.GetComponentInParent<ARAnchor>());Portals.Clear();
+            World.BeginPortalLayout();
             try
             {
                 for(int i=0;i<3;i++)
@@ -184,6 +202,7 @@ namespace RiftDefense.Game
                     if(!World.PortalPose(i,3,out var pose))continue;
                     var result=await anchorManager.TryAddAnchorAsync(pose);var anchor=result.value;
                     if(epoch!=Epoch||Phase!=RiftPhase.Preparation||!TrackingReady||!result.status.IsSuccess()||anchor==null){RemoveAnchor(anchor);continue;}
+                    if(!World.ValidPortalPosition(anchor.transform.position)){RemoveAnchor(anchor);continue;}
                     var obj=Instantiate(catalog.portal,anchor.transform,false);var portal=obj.GetComponent<RiftPortal>();portal.Open();Portals.Add(portal);Audio.Play(catalog.portalOpen,anchor.transform.position,.55f);
                 }
                 if(epoch!=Epoch)return;
@@ -211,7 +230,7 @@ namespace RiftDefense.Game
             }
             if(spawnIndex>=spawnQueue.Count&&Enemies.Count==0)
             {
-                CompletedWaves=Wave;AddEnergy(Balance.waves[Wave-1].reward);foreach(var p in Portals){p.Close();Audio.Play(catalog.portalClose,p.transform.position,.3f);}
+                CompletedWaves=Wave;AddEnergy(DifficultyProfile.Reward(Balance.waves[Wave-1].reward));foreach(var p in Portals){p.Close();Audio.Play(catalog.portalClose,p.transform.position,.3f);}
                 spawnQueue.Clear();spawnIndex=0;Audio.Play(catalog.waveEnd,Core.Aim,.6f,false);
                 if(Wave>=Balance.waves.Length)Finish(true);else {Phase=RiftPhase.Preparation;hud.Notify("Волна пройдена. Улучшайте оборону и начинайте следующую");}
             }
@@ -237,3 +256,4 @@ namespace RiftDefense.Game
         }
     }
 }
+
