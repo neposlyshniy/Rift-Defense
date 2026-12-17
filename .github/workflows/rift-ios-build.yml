@@ -19,7 +19,7 @@ on:
       expected_version:
         description: Expected application version
         required: true
-        default: 0.5.0
+        default: 0.6.0
         type: string
       free_quota_confirmed:
         description: Free quota checked and paid Actions overage blocked

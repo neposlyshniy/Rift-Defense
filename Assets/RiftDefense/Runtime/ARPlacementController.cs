@@ -33,31 +33,23 @@ namespace RiftDefense.AR
         [SerializeField, Min(0f)] float boundaryMargin = 0.02f;
 
         readonly List<ARRaycastHit> hits = new();
-        readonly List<RaycastResult> uiHits = new();
+        readonly ARPlacementGestures gestures = new();
         ARAnchor placedAnchor;
         GameObject placedObject;
-        bool placing;
-        bool ownsEnhancedTouch;
+        bool placing, ownsEnhancedTouch;
         int lifetime;
-        int fingerId = -1;
-        Vector2 pressPosition;
-        float pressTime;
-        bool tapCandidate;
-        bool pendingTap;
-        Vector2 pendingPosition;
         string temporaryMessage;
         float messageUntil;
         float nextPlaneCountRefresh;
         bool supportCached;
         int lastHorizontalCount = -1, lastVerticalCount = -1;
         string lastStatus, lastStageTitle;
-        float previewYaw, previewScale=1, nextDrag;
+        float previewYaw, previewScale=1;
         float minimumPreviewScale=.7f,maximumPreviewScale=1.4f;
-        bool yawInitialized, twoFingerGesture;
-        Vector2 previousGestureA,previousGestureB;
+        bool yawInitialized;
         public float PreviewScale=>previewScale;
         float CurrentHalfExtent=>placementHalfExtent*previewScale;
-        Pose PreviewPose=>new Pose(placedAnchor.transform.position,placedObject!=null?placedObject.transform.rotation:placedAnchor.transform.rotation);
+        Pose PreviewPose=>new Pose(placedObject!=null?placedObject.transform.position:placedAnchor.transform.position,placedObject!=null?placedObject.transform.rotation:placedAnchor.transform.rotation);
         public bool InteractionEnabled {get;set;}=true;
         bool OrientationAllowsInteraction => InteractionEnabled && (diagnostics == null || !diagnostics.IsPhysicalPortrait);
 
@@ -92,9 +84,6 @@ namespace RiftDefense.AR
             }
             EnhancedTouchSupport.Enable();
             ownsEnhancedTouch = true;
-            Touch.onFingerDown += OnFingerDown;
-            Touch.onFingerMove += OnFingerMove;
-            Touch.onFingerUp += OnFingerUp;
             confirmPlacementButton.onClick.AddListener(ConfirmPlacement);
             RefreshPlaneCounts();
         }
@@ -102,13 +91,8 @@ namespace RiftDefense.AR
         void OnDisable()
         {
             lifetime++;
-            tapCandidate = false;
-            pendingTap = false;
-            fingerId = -1;
+            gestures.Reset();
             placing = false;
-            Touch.onFingerDown -= OnFingerDown;
-            Touch.onFingerMove -= OnFingerMove;
-            Touch.onFingerUp -= OnFingerUp;
             if (confirmPlacementButton != null) confirmPlacementButton.onClick.RemoveListener(ConfirmPlacement);
             if (placedObject != null) placedObject.SetActive(false);
             if (ownsEnhancedTouch) { EnhancedTouchSupport.Disable(); ownsEnhancedTouch = false; }
@@ -116,7 +100,6 @@ namespace RiftDefense.AR
 
         void Update()
         {
-            ReadPreviewGesture();
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
             if (placedObject != null)
             {
@@ -135,83 +118,13 @@ namespace RiftDefense.AR
                 if (confirmPlacementButton.interactable != CanConfirmPlacement) confirmPlacementButton.interactable = CanConfirmPlacement;
                 nextPlaneCountRefresh = Time.unscaledTime + 0.25f;
             }
-            if (!tracking || !OrientationAllowsInteraction || placing || Stage != ARSetupStage.Placement) { tapCandidate = false; pendingTap = false; return; }
-            ReadMouseTap();
-            if (pendingTap)
-            {
-                pendingTap = false;
-                TryPlace(pendingPosition);
-            }
-        }
-
-        void OnFingerDown(Finger finger)
-        {
-            if (fingerId != -1 || Touch.activeTouches.Count > 1) { tapCandidate = false; return; }
-            fingerId = finger.index;
-            BeginTap(finger.currentTouch.screenPosition);
-        }
-
-        void OnFingerMove(Finger finger)
-        {
-            if (finger.index == fingerId && Vector2.Distance(pressPosition, finger.currentTouch.screenPosition) > TapSlop())
-            {
-                tapCandidate = false;
-                if(Stage==ARSetupStage.Placement&&Touch.activeTouches.Count==1&&placedObject!=null&&!IsOverUI(finger.currentTouch.screenPosition)&&Time.unscaledTime>=nextDrag)
-                {nextDrag=Time.unscaledTime+.2f;TryPlace(finger.currentTouch.screenPosition);}
-            }
-        }
-
-        void OnFingerUp(Finger finger)
-        {
-            if (finger.index != fingerId) return;
-            if (finger.currentTouch.phase == UnityEngine.InputSystem.TouchPhase.Ended)
-                EndTap(finger.currentTouch.screenPosition);
-            else tapCandidate = false;
-            fingerId = -1;
-        }
-
-        void ReadMouseTap()
-        {
-#if UNITY_EDITOR
-            // Allows the same placement path to be exercised with XR Simulation.
-            if (pendingTap || Touch.activeTouches.Count > 0) return;
-            var mouse = Mouse.current;
-            if (mouse == null) return;
-            var position = mouse.position.ReadValue();
-            if (mouse.leftButton.wasPressedThisFrame) BeginTap(position);
-            if (mouse.leftButton.isPressed && Vector2.Distance(pressPosition, position) > TapSlop()) tapCandidate = false;
-            if (mouse.leftButton.wasReleasedThisFrame) EndTap(position);
-#endif
-        }
-
-        static float TapSlop() => Mathf.Max(18f, Mathf.Min(Screen.width, Screen.height) * 0.025f);
-
-        void BeginTap(Vector2 position)
-        {
-            pressPosition = position;
-            pressTime = Time.unscaledTime;
-            tapCandidate = Stage == ARSetupStage.Placement && !IsOverUI(position);
-        }
-
-        void EndTap(Vector2 position)
-        {
-            bool accepted = tapCandidate && Time.unscaledTime - pressTime <= 0.6f &&
-                            Vector2.Distance(pressPosition, position) <= TapSlop() && !IsOverUI(position);
-            tapCandidate = false;
-            if (accepted) { pendingPosition = position; pendingTap = true; }
-        }
-
-        bool IsOverUI(Vector2 position)
-        {
-            if (EventSystem.current == null) return false;
-            uiHits.Clear();
-            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = position }, uiHits);
-            return uiHits.Count > 0;
+            if (!tracking || !OrientationAllowsInteraction || placing || Stage != ARSetupStage.Placement) { gestures.Reset(); return; }
+            gestures.Tick(true,TryPlace,(angle,factor)=>AdjustPreview(angle,factor),null);
         }
 
         public void TryPlace(Vector2 screenPosition)
         {
-            if (!isActiveAndEnabled || !OrientationAllowsInteraction || Stage != ARSetupStage.Placement || placing || ARSession.state != ARSessionState.SessionTracking) return;
+            if (gestures.OverUI(screenPosition) || !isActiveAndEnabled || !OrientationAllowsInteraction || Stage != ARSetupStage.Placement || placing || ARSession.state != ARSessionState.SessionTracking) return;
             if (anchorManager.subsystem == null || !anchorManager.subsystem.running || !raycastManager.isActiveAndEnabled)
             {
                 ShowMessage("AR ещё запускается. Подождите и повторите касание.");
@@ -233,7 +146,8 @@ namespace RiftDefense.AR
                         return;
                     }
                     ARPlanePresentation.Focus(plane,pose.position);
-                    PlaceAsync(pose);
+                    if(placedObject==null) PlaceAsync(pose);
+                    else {placedObject.transform.SetPositionAndRotation(pose.position,pose.rotation);supportCached=true;messageUntil=0;nextPlaneCountRefresh=0;}
                     return;
                 }
             }
@@ -317,7 +231,7 @@ namespace RiftDefense.AR
         public void ResetPlacement()
         {
             InteractionEnabled=true;
-            lifetime++;placing=false;fingerId=-1;tapCandidate=pendingTap=false;twoFingerGesture=false;
+            lifetime++;placing=false;gestures.Reset();
             if(placedObject!=null)Destroy(placedObject);RemoveAnchor(placedAnchor);placedObject=null;placedAnchor=null;
             ARPlanePresentation.Focus(null,Vector3.zero);
             previewScale=1;previewYaw=0;yawInitialized=false;supportCached=false;ChangeStage(ARSetupStage.Placement);
@@ -327,37 +241,40 @@ namespace RiftDefense.AR
         {
             if(Stage!=ARSetupStage.Placement||placedObject==null||placing||!OrientationAllowsInteraction||ARSession.state!=ARSessionState.SessionTracking)return false;
             float newScale=Mathf.Clamp(previewScale*scaleMultiplier,minimumPreviewScale,maximumPreviewScale);float newYaw=previewYaw+yawDelta;
-            var pose=new Pose(placedAnchor.transform.position,Quaternion.Euler(0,newYaw,0));bool fits=false;
+            var pose=new Pose(placedObject.transform.position,Quaternion.Euler(0,newYaw,0));bool fits=false;
             foreach(var plane in planeManager.trackables)if(ARPlaneGeometry.FitsOnSurface(plane,pose,placementHalfExtent*newScale,boundaryMargin)){fits=true;break;}
             if(!fits){ShowMessage("Ядро должно целиком помещаться внутри сетки");return false;}
             previewYaw=newYaw;previewScale=newScale;placedObject.transform.rotation=pose.rotation;placedObject.transform.localScale=Vector3.one*newScale;
             supportCached=true;nextPlaneCountRefresh=0;return true;
         }
 
-        void ReadPreviewGesture()
+        public async void ConfirmPlacement()
         {
-            var touches=Touch.activeTouches;
-            if(Stage!=ARSetupStage.Placement||touches.Count!=2){twoFingerGesture=false;return;}
-            tapCandidate=pendingTap=false;Vector2 a=touches[0].screenPosition,b=touches[1].screenPosition;
-            if(IsOverUI(a)||IsOverUI(b)){twoFingerGesture=false;return;}
-            if(twoFingerGesture){float distance=Vector2.Distance(previousGestureA,previousGestureB);if(distance>10)AdjustPreview(Vector2.SignedAngle(previousGestureB-previousGestureA,b-a),Vector2.Distance(a,b)/distance);}
-            previousGestureA=a;previousGestureB=b;twoFingerGesture=true;
-        }
-
-        public void ConfirmPlacement()
-        {
-            if (!isActiveAndEnabled || Stage != ARSetupStage.Placement) return;
-            // Never trust a throttled UI cache for the actual confirmation action.
+            if (!isActiveAndEnabled || Stage != ARSetupStage.Placement || placedObject==null) return;
             supportCached = placedAnchor != null && HasSupportingSurface(PreviewPose);
-            if (!isActiveAndEnabled || !CanConfirmPlacement) return;
-            ChangeStage(ARSetupStage.Confirmed);
+            if (!CanConfirmPlacement) return;
+            if(Vector3.Distance(placedAnchor.transform.position,placedObject.transform.position)<.001f){ChangeStage(ARSetupStage.Confirmed);return;}
+            // Drag only moves the preview child. Commit creates a native anchor at its final world pose.
+            var pose=PreviewPose;int token=lifetime;placing=true;ARAnchor final=null;
+            try
+            {
+                var result=await anchorManager.TryAddAnchorAsync(pose);final=result.value;
+                if(this==null||!isActiveAndEnabled||token!=lifetime||Stage!=ARSetupStage.Placement)return;
+                if(!result.status.IsSuccess()||final==null||final.trackingState!=TrackingState.Tracking||!HasSupportingSurface(new Pose(final.transform.position,pose.rotation))||!OrientationAllowsInteraction)
+                {ShowMessage("Не удалось подтвердить привязку. Повторите попытку");return;}
+                var previous=placedAnchor;placedAnchor=final;final=null;
+                placedObject.transform.SetParent(placedAnchor.transform,true);placedObject.transform.position=placedAnchor.transform.position;
+                placedObject.transform.rotation=pose.rotation;placedObject.transform.localScale=Vector3.one*previewScale;
+                RemoveAnchor(previous);ChangeStage(ARSetupStage.Confirmed);
+            }
+            catch(Exception ex){if(this!=null){ShowMessage("Повторите подтверждение размещения");Debug.LogWarning("Rift Defense: final core anchor: "+ex.Message);}}
+            finally{if(final!=null)RemoveAnchor(final);if(this!=null&&token==lifetime)placing=false;}
         }
 
         void ChangeStage(ARSetupStage stage)
         {
             Stage = stage;
-            tapCandidate = false;
-            pendingTap = false;
+            gestures.Reset();
             messageUntil = 0f;
             nextPlaneCountRefresh = 0;
             ARPlanePresentation.VisualizationEnabled = stage != ARSetupStage.Confirmed;
@@ -366,9 +283,8 @@ namespace RiftDefense.AR
         void UpdateSurfaceFocus()
         {
             if(Stage != ARSetupStage.Placement||placedAnchor!=null)return;
-            hits.Clear();
-            if(raycastManager.Raycast(new Vector2(Screen.width*.5f,Screen.height*.5f),hits,TrackableType.PlaneWithinPolygon)&&hits.Count>0)
-            {var hit=hits[0];var plane=planeManager.GetPlane(hit.trackableId);if(ARPlaneGeometry.IsObservedSurface(plane))ARPlanePresentation.Focus(plane,hit.pose.position);}
+            foreach(var plane in planeManager.trackables)
+                if(ARPlaneGeometry.IsHorizontalPlacementSurface(plane)){ARPlanePresentation.Focus(plane,plane.center);break;}
         }
 
         void RefreshPlaneCounts()
@@ -420,7 +336,7 @@ namespace RiftDefense.AR
                 message = "Объект закреплён. Осмотрите его со всех сторон. Поиск поверхностей продолжается в фоне.";
             else if (placedAnchor != null)
                 message = supportCached
-                    ? "Перетащите ядро; два пальца: поворот и масштаб. Затем подтвердите."
+                    ? "Перетащите ядро · два пальца: поворот и масштаб"
                     : "Границы поверхности уточняются. Переместите ядро внутрь сетки, чтобы подтвердить размещение.";
             else
             {

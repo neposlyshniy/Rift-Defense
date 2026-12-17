@@ -46,7 +46,7 @@ namespace RiftDefense.Game
         public bool IsCombatPhase=>Phase==RiftPhase.Preparation||Phase==RiftPhase.Wave;
         public bool TrackingReady=>ARSession.state==ARSessionState.SessionTracking&&!diagnostics.IsPhysicalPortrait&&placement.PlacedAnchor!=null&&placement.PlacedAnchor.trackingState==TrackingState.Tracking;
         public bool CanSimulate=>IsCombatPhase&&TrackingReady&&Core!=null&&Core.Alive;
-        public bool CanShoot=>CanSimulate&&!Construction.Active&&Construction.Selected==null;
+        public bool CanShoot=>CanSimulate&&!Construction.Active&&Construction.Selected==null&&!hud.BlocksCombatInput;
         public RiftEntity Boss {get{foreach(var enemy in Enemies)if(enemy.Type==3&&enemy.Entity.Alive)return enemy.Entity;return null;}}
 
         void Awake()
@@ -64,7 +64,7 @@ namespace RiftDefense.Game
             session.enabled=false;
             if(!visible){placementRoot.SetActive(false);rigRoot.SetActive(false);sessionRoot.SetActive(false);}
             else {sessionRoot.SetActive(true);rigRoot.SetActive(true);placementRoot.SetActive(true);session.enabled=true;}
-            legacyUI.SetActive(visible);menuCamera.gameObject.SetActive(!visible);menuStage.SetActive(false);
+            legacyUI.SetActive(visible);menuCamera.gameObject.SetActive(!visible);menuStage.SetActive(!visible);
         }
         public void OpenDifficultySelection()
         {
@@ -99,7 +99,8 @@ namespace RiftDefense.Game
         void Update()
         {
             if(!enabled||Pool==null)return;
-            placement.InteractionEnabled=Phase==RiftPhase.ARSetup;
+            if(menuStage.activeSelf!=(Phase==RiftPhase.Menu))menuStage.SetActive(Phase==RiftPhase.Menu);
+            placement.InteractionEnabled=Phase==RiftPhase.ARSetup&&!hud.ModalVisible;
             if(Phase==RiftPhase.ARSetup&&placement.Stage==ARSetupStage.Confirmed&&placement.PlacedObject!=null)
             {
                 Core=placement.PlacedObject.GetComponent<RiftEntity>();if(Core==null){Debug.LogError("Core prefab lacks RiftEntity");return;}

@@ -14,6 +14,8 @@ namespace RiftDefense.Game
         {
             v.Clear();switch(kind)
             {
+                case RiftGlyphKind.Fire:
+                    Line(v,new(-.45f,-.7f),new(.45f,-.7f),3);Line(v,new(-.45f,-.5f),new(.45f,-.5f),3);Line(v,new(-.35f,-.5f),new(-.35f,.35f),4);Line(v,new(.35f,-.5f),new(.35f,.35f),4);Line(v,new(-.35f,.35f),new(0,.95f),4);Line(v,new(0,.95f),new(.35f,.35f),4);Line(v,new(-.35f,.35f),new(.35f,.35f),4);break;
                 case RiftGlyphKind.Energy:Line(v,new(.25f,1),new(-.5f,-.1f));Line(v,new(-.5f,-.1f),new(.45f,.1f));Line(v,new(.45f,.1f),new(-.25f,-1));break;
                 case RiftGlyphKind.Pause:Line(v,new(-.35f,-.7f),new(-.35f,.7f),3);Line(v,new(.35f,-.7f),new(.35f,.7f),3);break;
                 case RiftGlyphKind.Chevron:Line(v,new(-.35f,-.7f),new(.35f,0));Line(v,new(.35f,0),new(-.35f,.7f));break;

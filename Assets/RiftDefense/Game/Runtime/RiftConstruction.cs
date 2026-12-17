@@ -13,16 +13,15 @@ namespace RiftDefense.Game
 {
     public sealed class RiftConstruction : MonoBehaviour
     {
-        readonly List<ARRaycastHit> hits=new();readonly List<RaycastResult> uiHits=new();
-        RiftGame game;GameObject ghost;Renderer[] ghostRenderers;int type,operation;float yaw,scale=1,nextRaycast;bool busy,lastValid,gesture;Vector2 previousA,previousB,screen;
+        readonly List<ARRaycastHit> hits=new();readonly ARPlacementGestures gestures=new();
+        RiftGame game;GameObject ghost;Renderer[] ghostRenderers;int type,operation;float yaw,scale=1,nextRaycast;bool busy,lastValid,hasCandidate,acceptedHit;
         Pose candidate;public bool Active=>ghost!=null;public bool Valid {get;private set;}public bool Busy=>busy;
         public RiftTurret Selected {get;private set;}
         public string Hint {get;private set;}="";
-        public int Type=>type;public float Scale=>scale;
+        public int Type=>type;public float Scale=>scale;public Vector3 CandidatePosition=>candidate.position;
         public void Initialize(RiftGame game){this.game=game;}
-        void OnEnable(){EnhancedTouchSupport.Enable();Touch.onFingerDown+=OnFingerDown;}
-        void OnDisable(){Touch.onFingerDown-=OnFingerDown;EnhancedTouchSupport.Disable();}
-        void OnFingerDown(Finger finger){if(game!=null)TrySelect(finger.currentTouch.screenPosition);}
+        void OnEnable(){EnhancedTouchSupport.Enable();}
+        void OnDisable(){gestures.Reset();EnhancedTouchSupport.Disable();}
         public void Begin(int kind)
         {
             if(!game.CanSimulate||kind<0||kind>=game.Catalog.turrets.Length)return;Cancel();Selected=null;type=kind;scale=1;yaw=game.ARCamera.transform.eulerAngles.y;
@@ -31,9 +30,9 @@ namespace RiftDefense.Game
             var entity=ghost.GetComponent<RiftEntity>();if(entity!=null&&entity.healthBar!=null)entity.healthBar.gameObject.SetActive(false);
             foreach(var renderer in ghostRenderers)renderer.sharedMaterial=game.Catalog.invalidPreview;
             ARPlanePresentation.VisualizationEnabled=true;
-            screen=new Vector2(Screen.width*.5f,Screen.height*.5f);nextRaycast=0;lastValid=false;game.Audio.UI();
+            hasCandidate=acceptedHit=false;ghost.SetActive(false);nextRaycast=0;lastValid=false;Hint="Коснитесь пола или стола";game.Audio.UI();
         }
-        public void Cancel(){if(game!=null&&game.Placement.Stage==ARSetupStage.Confirmed)ARPlanePresentation.VisualizationEnabled=false;operation++;busy=false;if(ghost!=null)Destroy(ghost);ghost=null;Valid=false;gesture=false;Hint="";}
+        public void Cancel(){if(game!=null&&game.Placement.Stage==ARSetupStage.Confirmed)ARPlanePresentation.VisualizationEnabled=false;operation++;busy=false;if(ghost!=null)Destroy(ghost);ghost=null;Valid=false;hasCandidate=false;gestures.Reset();Hint="";}
         public void Deselect(){Selected=null;}
         public void Rotate(float delta){if(busy)return;yaw+=delta;nextRaycast=0;}
         public void Resize(float multiplier){if(busy)return;scale=Mathf.Clamp(scale*multiplier,game.Balance.minTurretScale,game.Balance.maxTurretScale);nextRaycast=0;}
@@ -43,39 +42,35 @@ namespace RiftDefense.Game
         {return game.CanSimulate&&game.World.Fits(pose,game.Balance.turretHalfExtent*modelScale)&&!game.World.Overlaps(pose.position,game.Balance.turretHalfExtent*modelScale)&&game.Energy>=game.Balance.turrets[kind].cost;}
         void Update()
         {
-            if(game==null||!game.CanSimulate)return;
-            var touches=Touch.activeTouches;
-            if(Active&&touches.Count==2)
-            {
-                Vector2 a=touches[0].screenPosition,b=touches[1].screenPosition;
-                if(!OverUI(a)&&!OverUI(b))
-                {
-                    if(gesture){Rotate(Vector2.SignedAngle(previousB-previousA,b-a));float before=Vector2.Distance(previousA,previousB);if(before>10)Resize(Vector2.Distance(a,b)/before);}
-                    gesture=true;previousA=a;previousB=b;
-                }
-            }
-            else
-            {
-                gesture=false;
-                if(touches.Count==1&&!OverUI(touches[0].screenPosition))
-                {
-                    if(Active){screen=touches[0].screenPosition;nextRaycast=0;}
-                }
-#if UNITY_EDITOR
-                var mouse=Mouse.current;if(mouse!=null&&touches.Count==0&&mouse.leftButton.isPressed&&!OverUI(mouse.position.ReadValue()))
-                {if(Active){screen=mouse.position.ReadValue();nextRaycast=0;}else if(mouse.leftButton.wasPressedThisFrame)TrySelect(mouse.position.ReadValue());}
-#endif
-            }
-            if(!Active||Time.unscaledTime<nextRaycast)return;nextRaycast=Time.unscaledTime+.08f;RefreshGhost();
+            if(game==null||!game.CanSimulate||game.HUD.ModalVisible||busy){gestures.Reset();return;}
+            if(!game.HUD.ConstructionInputBlocked)gestures.Tick(Active,SelectPosition,(angle,factor)=>{Rotate(angle);Resize(factor);},TrySelect);
+            else gestures.Reset();
+            if(Active&&Time.unscaledTime>=nextRaycast){nextRaycast=Time.unscaledTime+.1f;RefreshGhost();}
+        }
+        public void SelectPosition(Vector2 screenPosition)
+        {
+            if(!Active||busy||gestures.OverUI(screenPosition)||!game.CanSimulate)return;
+            hits.Clear();
+            if(!game.RaycastManager.Raycast(screenPosition,hits,TrackableType.PlaneWithinPolygon)||hits.Count==0)
+            {acceptedHit=false;Valid=false;Hint="Коснитесь обнаруженной поверхности";SetPreviewMaterial(false);return;}
+            var hit=hits[0];acceptedHit=false;candidate=new Pose(hit.pose.position,Quaternion.Euler(0,yaw,0));hasCandidate=true;
+            ghost.SetActive(true);
+            if(!ARPlaneGeometry.IsHorizontalPlacementSurface(game.PlaneManager.GetPlane(hit.trackableId)))
+            {Valid=false;Hint="Выберите горизонтальную поверхность";ApplyPose();SetPreviewMaterial(false);return;}
+            acceptedHit=true;ARPlanePresentation.Focus(game.PlaneManager.GetPlane(hit.trackableId),candidate.position);RefreshGhost();
+        }
+        void ApplyPose(){ghost.transform.SetPositionAndRotation(candidate.position,Quaternion.Euler(0,yaw,0));ghost.transform.localScale=Vector3.one*scale;}
+        void SetPreviewMaterial(bool valid)
+        {
+            if(valid==lastValid)return;foreach(var r in ghostRenderers)r.sharedMaterial=valid?game.Catalog.validPreview:game.Catalog.invalidPreview;lastValid=valid;
         }
         void RefreshGhost()
         {
-            hits.Clear();bool hit=game.RaycastManager.Raycast(screen,hits,TrackableType.PlaneWithinPolygon)&&hits.Count>0;
-            candidate=new Pose(hit?hits[0].pose.position:game.ARCamera.transform.position+game.ARCamera.transform.forward*.8f,Quaternion.Euler(0,yaw,0));
-            bool horizontal=hit&&ARPlaneGeometry.IsHorizontalPlacementSurface(game.PlaneManager.GetPlane(hits[0].trackableId));
-            Valid=horizontal&&Validate(candidate);ghost.transform.SetPositionAndRotation(candidate.position,candidate.rotation);ghost.transform.localScale=Vector3.one*scale;
-            Hint=!horizontal?"Наведите на обнаруженный пол или стол":game.Energy<game.Balance.turrets[type].cost?"Недостаточно энергии":!game.World.Fits(candidate,game.Balance.turretHalfExtent*scale)?"Основание выходит за границу поверхности":game.World.Overlaps(candidate.position,game.Balance.turretHalfExtent*scale)?"Слишком близко к ядру или другой турели":"Место допустимо. Два пальца: поворот и масштаб";
-            if(Valid!=lastValid){foreach(var r in ghostRenderers)r.sharedMaterial=Valid?game.Catalog.validPreview:game.Catalog.invalidPreview;lastValid=Valid;}
+            if(!Active||!hasCandidate){Valid=false;return;}
+            // Revalidate the stored world pose as boundaries refine; never reproject an old screen point.
+            candidate.rotation=Quaternion.Euler(0,yaw,0);Valid=acceptedHit&&Validate(candidate);ApplyPose();
+            Hint=!acceptedHit?"Коснитесь пола или стола":game.Energy<game.Balance.turrets[type].cost?"Недостаточно энергии":!game.World.Fits(candidate,game.Balance.turretHalfExtent*scale)?"Основание за границей поверхности":game.World.Overlaps(candidate.position,game.Balance.turretHalfExtent*scale)?"Слишком близко к игровым объектам":"Можно установить · два пальца: поворот и масштаб";
+            SetPreviewMaterial(Valid);
         }
         public async void Confirm()
         {
@@ -101,13 +96,9 @@ namespace RiftDefense.Game
         }
         public void TrySelect(Vector2 position)
         {
-            if(game==null||!game.CanSimulate||Active||OverUI(position))return;Physics.SyncTransforms();
+            if(game==null||!game.CanSimulate||Active||gestures.OverUI(position)||game.HUD.ConstructionInputBlocked)return;Physics.SyncTransforms();
             if(!Physics.Raycast(game.ARCamera.ScreenPointToRay(position),out var hit,15))return;
             var turret=hit.collider.GetComponentInParent<RiftTurret>();Selected=turret!=null&&turret.Entity!=null&&turret.Entity.Alive?turret:null;
-        }
-        bool OverUI(Vector2 position)
-        {
-            if(EventSystem.current==null)return false;uiHits.Clear();EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current){position=position},uiHits);return uiHits.Count>0;
         }
     }
 }
